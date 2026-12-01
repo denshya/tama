@@ -39,7 +39,7 @@
     "oxc-resolver": "^11.24.2",
     "oxc-transform": "^0.158.0",
     "typescript": "7.0.2",
-    "vite": "8.3.7",
+    "vite": "8.4.0",
     "vite-bundle-visualizer": "1.2.1",
     "vite-plugin-externalize-deps": "0.10.0"
   },
