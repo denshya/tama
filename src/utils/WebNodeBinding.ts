@@ -30,13 +30,24 @@ function getNativeDescriptor(instance: Node, property: keyof never): PropertyDes
 
 /** @internal */
 namespace WebNodeBinding {
+  /**
+   * Binds `node[key]` and an observable both ways: the observable writes the property, and user input
+   * (`changeEventKey`) or assignment to the property writes the observable back.
+   * @returns one teardown for the subscription, the listener and the property override — or `undefined` for non-observables.
+   */
   export function dualSignalBind<T extends Node>(node: T, key: string, value: unknown, changeEventKey: string, track?: (subscription: { unsubscribe(): void }) => void): { unsubscribe(): void } | undefined {
     const accessor = value
     if (!isObservableGetter(accessor)) return undefined
 
     const descriptor = getNativeDescriptor(node, key)
+    // Skipping equal values keeps the caret in place when the state echoes back what was typed.
+    const write = (next: unknown) => {
+      if (descriptor.get?.call(node) !== next) descriptor.set!.call(node, next)
+    }
 
-    if (accessor.get) descriptor.set!.call(node, accessor.get())
+    if (accessor.get) write(accessor.get())
+
+    let onChange: ((event: Event) => void) | null = null
     if (accessor.set) {
       Object.defineProperty(node, key, {
         configurable: true,
@@ -47,11 +58,23 @@ namespace WebNodeBinding {
         }
       })
 
-      node.addEventListener(changeEventKey, event => accessor.set!((event.currentTarget as T)[key]))
+      onChange = event => accessor.set!((event.currentTarget as T)[key as keyof T])
+      node.addEventListener(changeEventKey, onChange)
     }
-    const subscription = accessor.subscribe?.(value => descriptor.set!.call(node, accessor.get?.() ?? value))
-    if (subscription != null) track?.(subscription)
-    return subscription ?? undefined
+    const subscription = accessor.subscribe?.(value => write(accessor.get?.() ?? value))
+
+    const teardown = {
+      unsubscribe(): void {
+        subscription?.unsubscribe()
+        if (onChange !== null) {
+          node.removeEventListener(changeEventKey, onChange)
+          delete (node as Record<string, unknown>)[key] // Back to the prototype's accessor.
+          onChange = null
+        }
+      }
+    }
+    track?.(teardown)
+    return teardown
   }
 }
 
