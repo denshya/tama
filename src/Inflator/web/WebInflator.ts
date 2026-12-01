@@ -1499,25 +1499,52 @@ const DELEGATED_EVENTS = new Set([
   "touchstart", "touchend", "touchmove",
 ])
 
+/**
+ * Walks from the event's origin up to the document, calling delegated handlers like native listeners would:
+ * `this` and `currentTarget` are the bound element, `stopPropagation()` stops at the current element, and
+ * `stopImmediatePropagation()` also skips its remaining handlers. Events from an open shadow root start at
+ * their real origin and continue through the host.
+ */
 function handleDelegatedEvent(nativeEvent: Event) {
-  let target = nativeEvent.target as Node | null
-  let retargeted = false
+  const origin = nativeEvent.target as Node | null
+  let target: Node | null = (origin as Element | null)?.shadowRoot != null ? nativeEvent.composedPath()[0] as Node : origin
+  let dispatching: DelegatedDispatch | null = null
   try {
     while (target) {
-      const ev = (target as any).$EV
-      const handlers = ev?.[nativeEvent.type]
+      const handlers = (target as any).$EV?.[nativeEvent.type]
       if (handlers != null) {
-        // Handlers see the element they were bound to, as with a native listener.
+        dispatching ??= new DelegatedDispatch(nativeEvent)
         Object.defineProperty(nativeEvent, "currentTarget", { configurable: true, value: target })
-        retargeted = true
-        if (typeof handlers === "function") handlers(nativeEvent)
-        else handlers.dispatch(nativeEvent)
+        if (typeof handlers === "function") handlers.call(target, nativeEvent)
+        else handlers.dispatchWhile(target, nativeEvent, dispatching.proceed)
+        if (dispatching.stopped) break
       }
       if (nativeEvent.cancelBubble) break
-      target = target.parentElement
+      target = target.parentElement ?? ((target.parentNode as ShadowRoot | null)?.host ?? null)
     }
   } finally {
-    if (retargeted) delete (nativeEvent as { currentTarget?: unknown }).currentTarget
+    dispatching?.restore()
+  }
+}
+
+/** Per-event state of a delegated dispatch — created only once a handler is found. */
+class DelegatedDispatch {
+  stopped = false
+  readonly proceed = (): boolean => this.stopped === false
+
+  constructor(private readonly event: Event) {
+    const native = event.stopImmediatePropagation
+    const dispatch = this
+    // An own property shadows the prototype method for the rest of this dispatch only.
+    event.stopImmediatePropagation = function (this: Event) {
+      dispatch.stopped = true
+      native.call(this)
+    }
+  }
+
+  restore(): void {
+    delete (this.event as { currentTarget?: unknown }).currentTarget
+    delete (this.event as { stopImmediatePropagation?: unknown }).stopImmediatePropagation
   }
 }
 
