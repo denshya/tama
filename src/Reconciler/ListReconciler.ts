@@ -88,8 +88,13 @@ export class ListReconciler {
 	readonly #recordPool: ListRecord[] = []
 	readonly #boundPool: OffsetSet<object>[] = []
 	#patchSink: OffsetSet<object> | null = null
-	/** Node right before the list region, anchoring insertions at the region start. */
-	readonly #anchor: ChildNode | null
+	/**
+	 * Node right before the list region, anchoring insertions at the region start.
+	 * For a group parent it is a comment the list owns, present only while reconciling or empty:
+	 * a connected group has no DOM position of its own — only its nodes do — so an empty group
+	 * (initially, emptied, or mid-reconcile) would lose its place, as `InsertionGroup` does too.
+	 */
+	#anchor: ChildNode | null
 	/** Placeholder comment kept while the region is empty and unanchored. */
 	#placeholder: Comment | null = null
 	/** Node that followed the region when it was last emptied — anchors refills of an emptied region. */
@@ -99,14 +104,16 @@ export class ListReconciler {
 		this.#parent = parent
 		this.#inflation = inflation
 		this.#keepPlaceholder = placeholder
-		// A connected group has no DOM position of its own — only its nodes do. An anchor comment keeps
-		// the group from ever becoming empty (initially, emptied, or mid-reconcile), the same way
-		// `InsertionGroup.replaceChildren()` keeps a placeholder.
-		if (parent instanceof Group) parent.appendChild(document.createComment("list"))
-		this.#anchor = parent.lastChild
+		this.#anchor = parent instanceof Group ? null : parent.lastChild
 	}
 
 	reconcile(items: readonly unknown[]): void {
+		const parent = this.#parent
+		if (parent instanceof Group && this.#anchor === null) {
+			this.#anchor = document.createComment("") // Empty: `Group.textContent` counts comments.
+			parent.insertBefore(this.#anchor, parent.firstChild)
+		}
+
 		const records = this.#records
 		const oldCount = this.#count
 		const newCount = items.length
@@ -147,6 +154,11 @@ export class ListReconciler {
 		}
 
 		this.#reconcilePlaceholder()
+
+		if (parent instanceof Group && this.#count > 0 && this.#anchor !== null) {
+			parent.removeChild(this.#anchor)
+			this.#anchor = null
+		}
 	}
 
 	get parent(): ParentNode { return this.#parent }
