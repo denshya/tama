@@ -1240,6 +1240,8 @@ class WebInflator extends Inflator implements ListInflation {
     for (let index = 0; index < oldChildren.length; index++) if (oldChildren[index] == null) return false
     for (let index = 0; index < newChildren.length; index++) if (newChildren[index] == null) return false
 
+    if (liveListIndex(newChildren) !== NO_LIVE_LIST) return this.patchAroundLiveList(element, oldChildren, newChildren)
+
     const common = Math.min(oldChildren.length, newChildren.length)
 
     let child = element.firstChild
@@ -1269,6 +1271,34 @@ class WebInflator extends Inflator implements ListInflation {
 
     return true
   }
+  /**
+   * Patches children around the one live list among them: the children before it map to nodes from
+   * the start, the ones after it from the end, and the list owns whatever lies in between. The list
+   * itself stays as it is, or follows a new source in place. `patchable` guarantees the same layout.
+   */
+  private patchAroundLiveList(element: Element, oldChildren: unknown[], newChildren: unknown[]): boolean {
+    const at = liveListIndex(newChildren)
+    if (at < 0 || newChildren.length !== oldChildren.length || liveListIndex(oldChildren) !== at) return false
+
+    let child = element.firstChild
+    for (let index = 0; index < at; index++) {
+      if (child == null) return false
+      const next = child.nextSibling
+      if (this.patchNestedNode(child, oldChildren[index], unwrapArrowComponents(newChildren[index])) === false) return false
+      child = next
+    }
+
+    child = element.lastChild
+    for (let index = newChildren.length - 1; index > at; index--) {
+      if (child == null) return false
+      const previous = child.previousSibling
+      if (this.patchNestedNode(child, oldChildren[index], unwrapArrowComponents(newChildren[index])) === false) return false
+      child = previous
+    }
+
+    return newChildren[at] === oldChildren[at] || this.relist(element, newChildren[at])
+  }
+
 
 }
 
@@ -1370,18 +1400,36 @@ function patchable(oldItem: unknown, next: unknown): boolean {
     case ChildrenType.ArrayReactive: {
       if (newChildren === oldChildren) return true
       if (Array.isArray(newChildren) === false || Array.isArray(oldChildren) === false) return Array.isArray(newChildren) === Array.isArray(oldChildren)
-      // Positional patching maps one child to one node — a live list spans any number of them.
-      for (let index = 0; index < newChildren.length; index++) if (isLiveList(newChildren[index])) return false
+      // Positional patching maps one child to one node. A live list spans any number of them, so it is
+      // patchable only as the single list, at the same index among the same number of children.
+      const listAt = liveListIndex(newChildren)
+      if (listAt !== NO_LIVE_LIST) {
+        if (listAt === MANY_LIVE_LISTS || newChildren.length !== oldChildren.length || liveListIndex(oldChildren) !== listAt) return false
+      }
       const common = Math.min(oldChildren.length, newChildren.length)
       for (let index = 0; index < common; index++) {
         const child = newChildren[index]
-        if (isComponentElement(child)) continue
+        if (index === listAt || isComponentElement(child)) continue
         if (patchable(oldChildren[index], child) === false) return false
       }
       return true
     }
   }
   return true
+}
+
+const NO_LIVE_LIST = -1
+const MANY_LIVE_LISTS = -2
+
+/** Index of the only live list among `children`, `NO_LIVE_LIST`, or `MANY_LIVE_LISTS`. */
+function liveListIndex(children: readonly unknown[]): number {
+  let found = NO_LIVE_LIST
+  for (let index = 0; index < children.length; index++) {
+    if (isLiveList(children[index]) === false) continue
+    if (found !== NO_LIVE_LIST) return MANY_LIVE_LISTS
+    found = index
+  }
+  return found
 }
 
 /** An observable whose value is a collection — rendered as a reconciled list of nodes. */

@@ -207,6 +207,54 @@ describe("List reconciliation (focused cases)", () => {
     expect(html(div)).toBe("<b>c</b>x<hr>")
   })
 
+  it("patches a row around its inner live list, keeping the row and the list's nodes", () => {
+    const tags = new StateArray<unknown>(["x", "y"])
+    const rows = new StateArray<unknown>([<li><b>{"one"}</b>{tags}<i>end</i></li>])
+    const ul = new WebInflator().inflate(<ul>{rows}</ul>) as HTMLElement
+    document.body.replaceChildren(ul)
+    const li = ul.querySelector("li")!
+    const tagNode = li.childNodes[2]
+
+    rows.set([<li><b>{"two"}</b>{tags}<i>END</i></li>])
+    expect(html(ul)).toBe("<li><b>two</b>xy<i>END</i></li>")
+    expect(ul.querySelector("li")).toBe(li)
+    expect(li.childNodes[2]).toBe(tagNode)
+
+    tags.set(["z"])
+    expect(html(ul)).toBe("<li><b>two</b>z<i>END</i></li>")
+  })
+
+  it("a patched row follows a new inner list source and lets go of the old one", () => {
+    const first = new StateArray<unknown>(["a"])
+    const second = new StateArray<unknown>(["b", "c"])
+    const rows = new StateArray<unknown>([<li>[{first}]</li>])
+    const ul = new WebInflator().inflate(<ul>{rows}</ul>) as HTMLElement
+    document.body.replaceChildren(ul)
+    const li = ul.querySelector("li")!
+
+    rows.set([<li>[{second}]</li>])
+    expect(ul.querySelector("li")).toBe(li)
+    expect(html(ul)).toBe("<li>[bc]</li>")
+    first.set(["stale"])
+    second.set(["d"])
+    expect(html(ul)).toBe("<li>[d]</li>")
+  })
+
+  it("rebuilds a row whose live list moved or that has several live lists", () => {
+    const a = new StateArray<unknown>(["a"])
+    const b = new StateArray<unknown>(["b"])
+    const rows = new StateArray<unknown>([<li>{a}<i>1</i></li>])
+    const ul = new WebInflator().inflate(<ul>{rows}</ul>) as HTMLElement
+    document.body.replaceChildren(ul)
+
+    rows.set([<li><i>1</i>{a}</li>])
+    expect(html(ul)).toBe("<li><i>1</i>a</li>")
+    rows.set([<li>{a}{b}</li>])
+    expect(html(ul)).toBe("<li>ab</li>")
+    rows.set([<li>{b}{a}</li>])
+    expect(html(ul)).toBe("<li>ba</li>")
+  })
+
   it("removes a long tail in one go and keeps the rest bound", () => {
     const labels = Array.from({ length: 50 }, (_, index) => new State(String(index)))
     const list = new StateArray<unknown>(labels.map(label => <li>{label}</li>))
