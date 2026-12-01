@@ -5,7 +5,9 @@ import { InsertionGroup } from "@/InsertionGroup"
 
 
 describe("InsertionGroup", () => {
-  it("should be defined in customElements", () => {
+  it("is registered in customElements by define(), idempotently", () => {
+    InsertionGroup.define()
+    InsertionGroup.define()
     expect(customElements.getName(InsertionGroup)).toBe(InsertionGroup.TAG)
   })
 })

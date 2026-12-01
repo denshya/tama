@@ -96,6 +96,27 @@ export class CallbackList<T> {
     }
   }
 
+  /** Calls each callback with `thisArg` as `this`, until `proceed()` turns false — a DOM-like dispatch. */
+  dispatchWhile(thisArg: unknown, value: T, proceed: () => boolean): void {
+    if (this.live === 0) return
+
+    this.dispatching++
+
+    try {
+      const callbacks = this.callbacks
+      const end = this.tail
+      for (let index = 0; index < end && index < this.tail; index++) {
+        const callback = callbacks[index]
+        if (callback === undefined) continue
+        callback.call(thisArg, value)
+        if (proceed() === false) break
+      }
+    } finally {
+      this.dispatching--
+      if (this.dispatching === 0) this.compactIfNeeded()
+    }
+  }
+
   private compactIfNeeded(): void {
     const tail = this.tail
     if (tail === 0) return

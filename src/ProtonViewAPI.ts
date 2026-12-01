@@ -12,6 +12,12 @@ class ViewAPI extends EventSignal<unknown> {
     if (initial != null) this.default = initial
   }
 
+  /** Stores `view` as is — unlike `EventSignal.set`, a function is a view (e.g. a component), not an updater. */
+  override set(view: unknown): void {
+    this.value = view
+    this.messager.dispatch(view)
+  }
+
   async setIterable(iterable: Iterator<unknown> | AsyncIterator<unknown>): Promise<void> {
     let yieldResult: IteratorResult<unknown> = { done: false, value: undefined }
     while (yieldResult.done === false) {

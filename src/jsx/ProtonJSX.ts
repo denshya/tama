@@ -1,4 +1,5 @@
 import { Primitive } from "@/type-helpers"
+import { isJSX } from "@/utils/testers"
 
 
 export enum ChildrenType {
@@ -21,7 +22,7 @@ function classifyChildren(children: unknown): ChildrenType {
     }
   }
 
-  if (children instanceof Object && (children as any).type != null && !Array.isArray(children)) {
+  if (isJSX(children)) {
     return ChildrenType.VNode
   }
 

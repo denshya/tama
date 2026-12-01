@@ -34,8 +34,10 @@ export class ProtonComponent {
   mounted: unknown = null
   /** @internal */
   mountState = true
-  /** @internal */
-  frame = -1
+  /** @internal The node(s) of the current view — shown again when `mounted` turns valid. */
+  shown: unknown = null
+  /** @internal A view swap is waiting for the inflator's `viewScheduler`. */
+  scheduled = false
   /** @internal */
   anchored: ProtonComponent | null = null
 
@@ -43,6 +45,9 @@ export class ProtonComponent {
     this.#origin = inflator
     this.#parent = parent
   }
+
+  /** @internal The inflator that created this component — its flags apply to the component. */
+  get origin(): Inflator { return this.#origin }
 
   get inflator(): Inflator {
     return this.#inflator ??= Inflator.cloneWith(this.#origin, this)
@@ -87,7 +92,11 @@ export class ProtonComponent {
         return
       }
     }
-    void this.view.initWith(result)
+    // An async view (promise, async generator) rejects outside any try/catch — report it like a sync throw.
+    this.view.initWith(result)?.catch(thrown => {
+      this.tree.caught(thrown)
+      console.error(thrown)
+    })
   }
 
   /** @internal */

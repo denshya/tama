@@ -16,7 +16,9 @@ export class InsertionGroup extends Group {
   parent?: ParentNode
 
   static readonly TAG = "insertion-group"
-  static {
+
+  /** Registers the custom element — lazily, so importing this module touches no DOM. Idempotent. */
+  static define(): void {
     if (window.customElements.get(InsertionGroup.TAG) == null) {
       window.customElements.define(InsertionGroup.TAG, InsertionGroup as never)
     }

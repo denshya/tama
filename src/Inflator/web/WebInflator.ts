@@ -22,7 +22,7 @@ import { firstNodeOf, groupNodes } from "@/utils/groupNodes"
 import WebNodeBinding from "@/utils/WebNodeBinding"
 
 import { NAMESPACE_MATH, NAMESPACE_SVG } from "./consts"
-import { iterableOf, onDemandRef, truthyNonNull } from "./helpers"
+import { iterableOf, onDemandRef } from "./helpers"
 
 import Inflator from "../Inflator"
 
@@ -52,14 +52,26 @@ interface WebInflatorFlags {
    * so `children`, selectors and `:last-child` still see it. `flushReleases()` removes everything pending immediately.
    */
   deferRemoval: boolean
+  /**
+   * Schedules component view swaps after the first one. `null` (default) applies each swap synchronously.
+   * Pass e.g. `requestAnimationFrame` or `queueMicrotask` to batch: swaps made before `apply` runs show only the latest view.
+   */
+  viewScheduler: ((apply: () => void) => unknown) | null
 }
 
 class WebInflator extends Inflator implements ListInflation {
+  constructor() {
+    super()
+    // DOM setup happens on first use, not at import.
+    InsertionGroup.define()
+  }
+
   flags: WebInflatorFlags = {
     skipAsync: false,
     disableJSXCache: false,
     deferRelease: false,
     deferRemoval: false,
+    viewScheduler: null,
   }
   /**
    * Custom JSX attributes.
@@ -89,6 +101,7 @@ class WebInflator extends Inflator implements ListInflation {
     return super.inflate(subject) as never
   }
   protected inflatePrimitive(primitive: unknown): Text {
+    if (typeof primitive === "object") throw new TypeError("Objects are not valid JSX children", { cause: { child: primitive } })
     return document.createTextNode(primitive as string)
   }
 
@@ -283,6 +296,8 @@ class WebInflator extends Inflator implements ListInflation {
           this.inflatePositionedIterable(children as never, parent as ParentNode)
           return
         case ChildrenType.VNode: {
+          // A component as the only child: its parent is final, so it renders into a region, not a group handle.
+          if (isJSX(children) && typeof children.type === "function" && ComponentRegion.canHost(parent) && this.inflateComponentInto(parent, children.type, children.props)) return
           const child = this.inflate(children) as Node | null
           if (child != null) WebInflator.place(parent, child)
           return
@@ -410,13 +425,11 @@ class WebInflator extends Inflator implements ListInflation {
         continue
       }
       if (name === "mounted") {
-        if (value != null) {
-          (value as any).valid ??= truthyNonNull
-          if (MountGuard.is(value)) {
-            if (MountGuard.truthy(value)) immediate = true
-            mountGuard ??= new MountGuard(inflated)
-            mountGuard.for(value)
-          }
+        const guard = MountGuard.ofMounted(value)
+        if (guard !== null) {
+          if (MountGuard.truthy(guard as never)) immediate = true
+          mountGuard ??= new MountGuard(inflated)
+          mountGuard.for(guard as never)
         }
         continue
       }
@@ -611,8 +624,7 @@ class WebInflator extends Inflator implements ListInflation {
   }
 
   private static mountGuardOf(props: any): any {
-    const mounted = props?.mounted
-    return mounted != null && MountGuard.is(mounted) ? mounted : null
+    return MountGuard.ofMounted(props?.mounted)
   }
 
   /** Keeps the component's current view in its position — across view swaps and `mounted` changes. */
@@ -622,6 +634,7 @@ class WebInflator extends Inflator implements ListInflation {
 
     component.mounted = mounted
     component.mountState = mountState
+    component.shown = initial
 
     if (sink === null) {
       if (direct && mounted == null && component.hasView === false) {
@@ -681,23 +694,29 @@ class WebInflator extends Inflator implements ListInflation {
     const view = component.view
     view.subscribe(next => {
       const inflated = component.inflate(next)
+      component.shown = inflated
 
-      if (view.default == null && view.current == null) {
+      const schedule = (component.origin as WebInflator).flags.viewScheduler
+      if (schedule == null) {
         WebInflator.showView(component, inflated)
         return
       }
 
-      cancelAnimationFrame(component.frame)
-      component.frame = requestAnimationFrame(() => WebInflator.showView(component, inflated))
+      if (component.scheduled) return
+      component.scheduled = true
+      schedule(() => {
+        component.scheduled = false
+        WebInflator.showView(component, component.shown)
+      })
     })
   }
 
   private static subscribeMounted(component: ProtonComponent, mounted: any): void {
     mounted.subscribe(() => {
-      const newState = mounted.valid(mounted.get?.() ?? mounted.valueOf())
+      const newState = Boolean(mounted.valid(mounted.get?.() ?? mounted.valueOf()))
       if (newState === component.mountState) return
       component.mountState = newState
-      WebInflator.showView(component, component.current)
+      WebInflator.showView(component, component.shown)
     })
   }
 
@@ -727,6 +746,7 @@ class WebInflator extends Inflator implements ListInflation {
 
   private static bindEvent(event: string, handler: EventListenerOrEventListenerObject, element: Element): void {
     if (DELEGATED_EVENTS.has(event)) {
+      ensureDelegation(element.ownerDocument)
       let ev = (element as any).$EV
       if (ev == null) {
         ev = {}
@@ -1444,9 +1464,17 @@ const WEB_COMPONENT_HOST: ComponentHost = {
   viewCreated: component => WebInflator.subscribeView(component),
   disposalCreated(component, disposal) {
     const target = (component.sink ?? component.node) as object | null
-    if (target !== null) WebInflator.final.register(target, disposal)
+    if (target !== null) WebInflator.final.register(target, disposal) // Last-resort safety net.
+
+    // Deterministic disposal: tie the abort to a node the release walk visits when the component leaves —
+    // its group handle, or else the final parent element its view lives in.
+    const sink = component.sink
+    const owner = sink instanceof InsertionGroup ? sink : sink instanceof ComponentRegion ? sink.parent : component.parentNode
+    if (owner != null) subscriptions.track(owner as object, COMPONENT_DISPOSAL, { unsubscribe: () => disposal.abort() })
   },
 }
+
+const COMPONENT_DISPOSAL = "$component"
 
 const USES_THIS = "$tamaThis"
 const THIS_PATTERN = /\bthis\b/
@@ -1499,37 +1527,63 @@ const DELEGATED_EVENTS = new Set([
   "touchstart", "touchend", "touchmove",
 ])
 
+/**
+ * Walks from the event's origin up to the document, calling delegated handlers like native listeners would:
+ * `this` and `currentTarget` are the bound element, `stopPropagation()` stops at the current element, and
+ * `stopImmediatePropagation()` also skips its remaining handlers. Events from an open shadow root start at
+ * their real origin and continue through the host.
+ */
 function handleDelegatedEvent(nativeEvent: Event) {
-  let target = nativeEvent.target as Node | null
-  let retargeted = false
+  const origin = nativeEvent.target as Node | null
+  let target: Node | null = (origin as Element | null)?.shadowRoot != null ? nativeEvent.composedPath()[0] as Node : origin
+  let dispatching: DelegatedDispatch | null = null
   try {
     while (target) {
-      const ev = (target as any).$EV
-      const handlers = ev?.[nativeEvent.type]
+      const handlers = (target as any).$EV?.[nativeEvent.type]
       if (handlers != null) {
-        // Handlers see the element they were bound to, as with a native listener.
+        dispatching ??= new DelegatedDispatch(nativeEvent)
         Object.defineProperty(nativeEvent, "currentTarget", { configurable: true, value: target })
-        retargeted = true
-        if (typeof handlers === "function") handlers(nativeEvent)
-        else handlers.dispatch(nativeEvent)
+        if (typeof handlers === "function") handlers.call(target, nativeEvent)
+        else handlers.dispatchWhile(target, nativeEvent, dispatching.proceed)
+        if (dispatching.stopped) break
       }
       if (nativeEvent.cancelBubble) break
-      target = target.parentElement
+      target = target.parentElement ?? ((target.parentNode as ShadowRoot | null)?.host ?? null)
     }
   } finally {
-    if (retargeted) delete (nativeEvent as { currentTarget?: unknown }).currentTarget
+    dispatching?.restore()
   }
 }
 
-if (!("$EV" in Node.prototype)) {
-  ; (Node.prototype as any).$EV = undefined
+/** Per-event state of a delegated dispatch — created only once a handler is found. */
+class DelegatedDispatch {
+  stopped = false
+  readonly proceed = (): boolean => this.stopped === false
+
+  constructor(private readonly event: Event) {
+    const native = event.stopImmediatePropagation
+    const dispatch = this
+    // An own property shadows the prototype method for the rest of this dispatch only.
+    event.stopImmediatePropagation = function (this: Event) {
+      dispatch.stopped = true
+      native.call(this)
+    }
+  }
+
+  restore(): void {
+    delete (this.event as { currentTarget?: unknown }).currentTarget
+    delete (this.event as { stopImmediatePropagation?: unknown }).stopImmediatePropagation
+  }
 }
 
-if (!("__tama_delegation" in document)) {
-  ; (document as any).__tama_delegation = true
-  for (const event of DELEGATED_EVENTS) {
-    document.addEventListener(event, handleDelegatedEvent)
-  }
+/** Installs event delegation on `document` once, on the first delegated binding — not at import. */
+function ensureDelegation(document: Document): void {
+  if ((document as { __tama_delegation?: boolean }).__tama_delegation === true) return
+  ; (document as { __tama_delegation?: boolean }).__tama_delegation = true
+
+  // Same shape for every node: `$EV` lookups stay monomorphic.
+  if (!("$EV" in Node.prototype)) (Node.prototype as any).$EV = undefined
+  for (const event of DELEGATED_EVENTS) document.addEventListener(event, handleDelegatedEvent)
 }
 
 export default WebInflator
