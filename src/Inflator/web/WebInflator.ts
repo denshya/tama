@@ -290,6 +290,8 @@ class WebInflator extends Inflator implements ListInflation {
           this.inflatePositionedIterable(children as never, parent as ParentNode)
           return
         case ChildrenType.VNode: {
+          // A component as the only child: its parent is final, so it renders into a region, not a group handle.
+          if (isJSX(children) && typeof children.type === "function" && ComponentRegion.canHost(parent) && this.inflateComponentInto(parent, children.type, children.props)) return
           const child = this.inflate(children) as Node | null
           if (child != null) WebInflator.place(parent, child)
           return
@@ -1455,9 +1457,17 @@ const WEB_COMPONENT_HOST: ComponentHost = {
   viewCreated: component => WebInflator.subscribeView(component),
   disposalCreated(component, disposal) {
     const target = (component.sink ?? component.node) as object | null
-    if (target !== null) WebInflator.final.register(target, disposal)
+    if (target !== null) WebInflator.final.register(target, disposal) // Last-resort safety net.
+
+    // Deterministic disposal: tie the abort to a node the release walk visits when the component leaves —
+    // its group handle, or else the final parent element its view lives in.
+    const sink = component.sink
+    const owner = sink instanceof InsertionGroup ? sink : sink instanceof ComponentRegion ? sink.parent : component.parentNode
+    if (owner != null) subscriptions.track(owner as object, COMPONENT_DISPOSAL, { unsubscribe: () => disposal.abort() })
   },
 }
+
+const COMPONENT_DISPOSAL = "$component"
 
 const USES_THIS = "$tamaThis"
 const THIS_PATTERN = /\bthis\b/
