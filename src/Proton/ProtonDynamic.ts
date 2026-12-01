@@ -14,19 +14,17 @@ export function ProtonDynamic<Props>(componentFactory: (props: Props) => unknown
   const resultsAge = new Map<unknown[], number>()
 
   function getCachedFactory(component: ProtonComponent, props: any) {
-    const propsValues = Object.values(props).sort()
+    // Keyed by name and value: sorting the values alone let {a:1,b:2} hit {a:2,b:1}.
+    const propsValues = Object.keys(props).sort().flatMap(key => [key, props[key]])
 
     const cachedResultKey = results.keys().find(oldPropsValues => arrayEquals(propsValues, oldPropsValues))
     if (cachedResultKey != null) {
-      const cachedResult = results.get(cachedResultKey)
-
       const keyAge = resultsAge.get(cachedResultKey) ?? 0
-      if (keyAge < Date.now()) {
-        results.delete(cachedResultKey)
-        resultsAge.delete(cachedResultKey)
-      }
+      if (keyAge >= Date.now()) return results.get(cachedResultKey)
 
-      return cachedResult
+      // Expired — drop it and render afresh.
+      results.delete(cachedResultKey)
+      resultsAge.delete(cachedResultKey)
     }
 
     const newResult = component.inflator.inflate(componentFactory(props))

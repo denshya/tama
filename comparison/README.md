@@ -33,7 +33,7 @@ That is why app code usually looks like this:
 ## Package Naming
 
 The repository name is Tama.
-Stable package releases are still published as `@denshya/proton`, while local packs in this repository use `@denshya/tama`.
+Stable package releases are published as `@denshya/tama`.
 
 ## Rule Of Thumb
 

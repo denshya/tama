@@ -1,3 +1,5 @@
+import { ConnectionCallbacks } from "@/CallbackList"
+
 // interface DOMConnectionObserverMethods {
 //   MutationObserver?: typeof MutationObserver
 //   IntersectionObserver?: typeof IntersectionObserver
@@ -5,7 +7,9 @@
 
 
 
-type ConnectionSet = Set<(connected: boolean) => void> & { connected?: boolean }
+const CONNECTION = "$tamaConnection"
+
+type ConnectionTarget = Node & { [CONNECTION]?: ConnectionCallbacks }
 
 
 interface DOMConnectionObserverEntry {
@@ -19,7 +23,6 @@ interface DOMConnectionObserverEntry {
 //  * domConnectionObserver.observe()
 //  */
 export class DOMConnectionObserver {
-  private static subscriptions = new WeakMap<Node, ConnectionSet>()
   private static watch(entries: ResizeObserverEntry[] | IntersectionObserverEntry[] | MutationRecord[]) {
     // if ("addedNodes" in entries[0]) {
     //   for (const entry of entries as MutationRecord[]) {
@@ -31,15 +34,16 @@ export class DOMConnectionObserver {
     // }
 
     for (const entry of entries) {
-      const subs = this.subscriptions.get(entry.target)
+      const subs = (entry.target as ConnectionTarget)[CONNECTION]
       if (!subs) continue
 
       const connected = entry.target.isConnected
 
-      if (subs.connected === connected) continue
-      subs.connected = connected
+      const state = connected ? 1 : 0
+      if (subs.connected === state) continue
+      subs.connected = state
 
-      for (const callback of subs) callback(connected)
+      subs.dispatch(connected)
     }
   }
 
@@ -48,8 +52,9 @@ export class DOMConnectionObserver {
   //   this.mutationObserver.observe(document.documentElement, { childList: true, subtree: true })
   // }
 
-  private static observe(node: Node) {
-    const subs: ConnectionSet = new Set
+  private static observe(node: Node): ConnectionCallbacks {
+    const subs = new ConnectionCallbacks
+    ;(node as ConnectionTarget)[CONNECTION] = subs
 
     if (node instanceof Element) {
       DOMConnectionObserver.resizeObserver.observe(node)
@@ -75,11 +80,11 @@ export class DOMConnectionObserver {
   constructor(private readonly callback: (entries: DOMConnectionObserverEntry[]) => void) { }
 
   observe(target: Node): void {
-    const subs = DOMConnectionObserver.subscriptions.getOrInsertComputed(target, DOMConnectionObserver.observe)
+    const subs = (target as ConnectionTarget)[CONNECTION] ?? DOMConnectionObserver.observe(target)
     subs.add(isConnected => this.callback([{ isConnected, target }]))
   }
   unobserve(node: Node): void {
-    DOMConnectionObserver.subscriptions.delete(node)
+    ;(node as ConnectionTarget)[CONNECTION] = undefined
     DOMConnectionObserver.unobserve(node)
   }
 

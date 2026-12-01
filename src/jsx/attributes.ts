@@ -84,7 +84,11 @@ export const svgAttributeAliases = {
   writingMode: "writing-mode",
 } as const
 
-const htmlAttributeNames: Record<string, string> = {}
+/** Runtime lookup tables without a prototype: a miss doesn't walk `Object.prototype`. */
+const HTML_ALIASES: Record<string, string | undefined> = Object.assign(Object.create(null), htmlAttributeAliases)
+const SVG_ALIASES: Record<string, string | undefined> = Object.assign(Object.create(null), svgAttributeAliases)
+
+const htmlAttributeNames: Record<string, string> = Object.create(null)
 for (const [attribute, property] of Object.entries(htmlAttributeAliases)) {
   htmlAttributeNames[property] = attribute
 }
@@ -94,9 +98,9 @@ export function normalizeAttributeName(name: string, isSVG: boolean): string {
   if (isSVG) {
     if (name === "className") return "class"
     if (name === "tabIndex") return "tabindex"
-    return svgAttributeAliases[name as keyof typeof svgAttributeAliases] ?? name
+    return SVG_ALIASES[name] ?? name
   }
-  return htmlAttributeAliases[name as keyof typeof htmlAttributeAliases] ?? name
+  return HTML_ALIASES[name] ?? name
 }
 
 /** Resolves a normalized DOM property name to the attribute it reflects into. */

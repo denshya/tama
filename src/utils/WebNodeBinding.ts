@@ -1,30 +1,38 @@
 import { isObservableGetter } from "./testers"
 
-const nativeDescriptors: PropertyDescriptorMap = {}
+/** Native accessor descriptors, per prototype and property. */
+const nativeDescriptors = new WeakMap<object, Map<keyof never, PropertyDescriptor>>()
 
 function getNativeDescriptor(instance: Node, property: keyof never): PropertyDescriptor {
   if (instance instanceof Node === false) {
     throw new TypeError("This type of instance is not supported: " + instance, { cause: { instance } })
   }
 
-  if (instance.constructor.name in nativeDescriptors === false) {
-    const descriptor = Object.getOwnPropertyDescriptor(instance.constructor.prototype, property)
-    if (descriptor == null) {
-      throw new TypeError("This instance constructor does provide a property descriptor for: " + String(property), { cause: { property } })
-    }
+  const prototype = Object.getPrototypeOf(instance) as object
+  let descriptors = nativeDescriptors.get(prototype)
+  if (descriptors === undefined) nativeDescriptors.set(prototype, descriptors = new Map)
 
-    nativeDescriptors[instance.constructor.name] = descriptor
+  let descriptor = descriptors.get(property)
+  if (descriptor === undefined) {
+    // Walk the chain: the accessor may live on a parent prototype (custom element subclasses, `Element` props).
+    for (let owner: object | null = prototype; owner !== null && descriptor === undefined; owner = Object.getPrototypeOf(owner)) {
+      descriptor = Object.getOwnPropertyDescriptor(owner, property)
+    }
+    if (descriptor == null) {
+      throw new TypeError("This instance does not provide a property descriptor for: " + String(property), { cause: { property } })
+    }
+    descriptors.set(property, descriptor)
   }
 
-  return nativeDescriptors[instance.constructor.name]
+  return descriptor
 }
 
 
 /** @internal */
 namespace WebNodeBinding {
-  export function dualSignalBind<T extends Node>(node: T, key: string, value: unknown, changeEventKey: string, track?: (subscription: { unsubscribe(): void }) => void): void {
+  export function dualSignalBind<T extends Node>(node: T, key: string, value: unknown, changeEventKey: string, track?: (subscription: { unsubscribe(): void }) => void): { unsubscribe(): void } | undefined {
     const accessor = value
-    if (!isObservableGetter(accessor)) return
+    if (!isObservableGetter(accessor)) return undefined
 
     const descriptor = getNativeDescriptor(node, key)
 
@@ -43,6 +51,7 @@ namespace WebNodeBinding {
     }
     const subscription = accessor.subscribe?.(value => descriptor.set!.call(node, accessor.get?.() ?? value))
     if (subscription != null) track?.(subscription)
+    return subscription ?? undefined
   }
 }
 

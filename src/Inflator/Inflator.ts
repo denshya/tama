@@ -8,14 +8,24 @@ import InflatorAdaptersMap from "./InflatorAdaptersMap"
 
 
 abstract class Inflator {
-  adapters: InflatorAdaptersMap = new InflatorAdaptersMap(this)
+  private ownAdapters: InflatorAdaptersMap | null = null
+  private inheritedAdapters: InflatorAdaptersMap | null = null
+
+  /** Inherited from the parent inflator until first accessed, then owned (copy-on-write). */
+  get adapters(): InflatorAdaptersMap {
+    return this.ownAdapters ??= new InflatorAdaptersMap(this, this.inheritedAdapters ?? undefined)
+  }
+  set adapters(adapters: InflatorAdaptersMap) { this.ownAdapters = adapters }
 
   public inflate(subject: unknown): unknown {
-    for (const adapter of this.adapters.values()) {
-      // @ts-expect-error ok.
-      adapter.inflator = this
-      const result = adapter.inflate(subject)
-      if (result) return result
+    const adapters = this.ownAdapters ?? this.inheritedAdapters
+    if (adapters !== null && adapters.size !== 0) {
+      for (const adapter of adapters.values()) {
+        // @ts-expect-error ok.
+        adapter.inflator = this
+        const result = adapter.inflate(subject)
+        if (result) return result
+      }
     }
 
     if (subject == null) return subject
@@ -44,7 +54,7 @@ abstract class Inflator {
     const clone = inflator.clone()
 
     clone.component = component
-    clone.adapters = new InflatorAdaptersMap(clone, inflator.adapters)
+    clone.inheritedAdapters = inflator.ownAdapters ?? inflator.inheritedAdapters
 
     return clone
   }

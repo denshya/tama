@@ -1,0 +1,88 @@
+---
+title: Counter
+sidebar_label: Counter
+sidebar_position: 1
+description: A minimal counter that shows how State updates DOM text without rerendering.
+---
+
+import { DemoPanel } from "./_components/DemoPanel"
+import { CounterDemo } from "./_components/CounterDemo"
+
+# Counter
+
+A counter is the smallest complete Tama app: one arrow component, one observable, one event.
+It shows the central difference from React: the component runs once and the signal patches the DOM.
+
+## What this demo shows
+
+- `State` is the only source of truth. There are no hooks and no setter dispatch.
+- The component body runs once. Clicking does not call `CounterDemo` again.
+- `{count}` is a live text binding, not a value copied into a virtual tree.
+- `count.to(...)` derives the pluralized label from the same state.
+- The reset button writes the same state from a second place. Nothing else has to know.
+
+## Live demo
+
+<DemoPanel title="Counter" render={() => <CounterDemo />} />
+
+## How it works
+
+1. `new State(0)` creates a signal. Reading it in JSX binds the text node.
+2. The click handler calls `count.set(value => value + 1)`. `State.set` accepts a value or an updater.
+3. Tama updates the two text nodes that read `count` and `label`. The component function is not called again.
+4. `count.to(...)` creates a derived state. It recomputes when `count` changes and only notifies its own readers when the label actually changes.
+5. The reset button writes `0`. The same bindings update.
+
+## Code
+
+```tsx title="CounterDemo.tsx"
+import { State } from "@denshya/reactive"
+
+export function CounterDemo() {
+  const count = new State(0)
+  const label = count.to(value => value === 1 ? "click" : "clicks")
+
+  return (
+    <div className="demo-counter">
+      <button type="button" on={{ click: () => count.set(value => value + 1) }}>
+        Clicked {count} {label}
+      </button>
+      <button type="button" on={{ click: () => count.set(0) }}>
+        Reset
+      </button>
+    </div>
+  )
+}
+```
+
+## Breakdown
+
+### Components run once
+
+`CounterDemo` is an arrow component. Tama calls it once while inflating the page. Every later change goes through the observable bindings attached to the existing DOM nodes. There is no render function to run again and no hook order to preserve.
+
+### `State` is the model
+
+`count` is a regular object with `get`, `set`, and `subscribe`. It is not owned by the component tree. That is why a handler can close over it, pass it to another component, or replace it with any other observable later.
+
+### Derived text
+
+`label` is a `State<string>` produced by `count.to(...)`. The JSX reads it like a plain value. Tama subscribes to it and updates only the text node. This is the smallest example of the "derive, do not duplicate" rule.
+
+### Events are explicit
+
+The `on` prop takes a record of handlers. Tama delegates the event and calls the handler with the native event. There is no synthetic event wrapper and no dependency array.
+
+## Try it
+
+- Start the counter at 10 instead of 0.
+- Add a decrement button.
+- Disable Reset while the value is 0.
+- Show "even" or "odd" next to the number with another `count.to(...)`.
+- Replace `State` with a hand-written object that only has `subscribe` and `get`. The demo should still work.
+
+## Related
+
+- [Temperature Converter](./temperature-converter.mdx)
+- [Reactivity](../../learn/unwinding/reactivity.md)
+- [Getting Started](../../learn/learn.md)

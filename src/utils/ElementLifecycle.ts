@@ -1,7 +1,11 @@
 import { State } from "@denshya/reactive"
 
+import { ConnectionCallbacks } from "@/CallbackList"
 
-type ConnectionSet = Set<(connected: boolean) => void> & { connected?: boolean }
+
+const CONNECTION = "$tamaElementConnection"
+
+type ConnectionTarget = Element & { [CONNECTION]?: ConnectionCallbacks }
 
 export namespace ElementLifecycle {
   export function connection(element: Element): ElementConnection {
@@ -10,19 +14,19 @@ export namespace ElementLifecycle {
 }
 
 class ElementConnection {
-  private static subscriptions = new WeakMap<Element, ConnectionSet>()
   private static watch(entries: ResizeObserverEntry[] | IntersectionObserverEntry[]) {
     window.requestAnimationFrame(() => {
       for (const entry of entries) {
-        const subs = ElementConnection.subscriptions.get(entry.target)!
+        const subs = (entry.target as ConnectionTarget)[CONNECTION]
         if (!subs) continue
 
         const connected = entry.target.isConnected
 
-        if (subs.connected === connected) continue
-        subs.connected = connected
+        const state = connected ? 1 : 0
+        if (subs.connected === state) continue
+        subs.connected = state
 
-        for (const callback of subs) callback(connected)
+        subs.dispatch(connected)
       }
     })
   }
@@ -33,10 +37,10 @@ class ElementConnection {
   readonly state: State<boolean> = new State(false)
 
   constructor(private readonly element: Element) {
-    let subs = ElementConnection.subscriptions.get(this.element)
+    let subs = (this.element as ConnectionTarget)[CONNECTION]
     if (subs == null) {
-      subs = new Set
-      ElementConnection.subscriptions.set(this.element, subs)
+      subs = new ConnectionCallbacks
+      ;(this.element as ConnectionTarget)[CONNECTION] = subs
 
       ElementConnection.resizeObserver.observe(this.element)
       ElementConnection.intersectionObserver.observe(this.element)

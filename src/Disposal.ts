@@ -1,4 +1,3 @@
-import { onDemandRef } from "./Inflator/web/helpers"
 import { Subscription } from "./Observable"
 
 /**
@@ -11,9 +10,17 @@ import { Subscription } from "./Observable"
  * `subscribe`-style APIs and `add` everything else (timers, listeners).
  */
 export class Disposal {
-	/** @internal */
-	controller: { current: AbortController } = onDemandRef(() => new AbortController)
-	get signal(): AbortSignal { return this.controller.current.signal }
+	#controller: AbortController | null = null
+	#aborted = false
+
+	/** Created on first access — a disposal nobody listens to never allocates a controller. */
+	get signal(): AbortSignal {
+		if (this.#controller === null) {
+			this.#controller = new AbortController
+			if (this.#aborted) this.#controller.abort()
+		}
+		return this.#controller.signal
+	}
 
 	/** Runs `effect` when this disposal aborts, or immediately if it already has. */
 	add(effect: (() => void) | Subscription): void {
@@ -32,14 +39,21 @@ export class Disposal {
 	/** Chains `other` to this disposal: aborting this aborts `other` too. */
 	adopt(other: Disposal | Disposable): void {
 		if (other instanceof Disposal) {
-			this.add(() => other.controller.current.abort())
+			this.add(() => other.abort())
 			return
 		}
 
 		this.add(() => other[Symbol.dispose]())
 	}
 
+	/** @internal Aborts the signal if it was ever requested; otherwise only marks this disposal aborted. */
+	abort(): void {
+		if (this.#aborted) return
+		this.#aborted = true
+		this.#controller?.abort()
+	}
+
 	[Symbol.dispose](): void {
-		this.controller.current.abort()
+		this.abort()
 	}
 }
