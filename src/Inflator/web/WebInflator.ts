@@ -978,15 +978,11 @@ class WebInflator extends Inflator implements ListInflation {
     if (isJSX(newDescriptor)) {
       if (typeof newDescriptor.type !== "string") return false
 
-      if (isJSX(oldItem)) {
-        // Known old intrinsic — patch only the same tag, otherwise rebuild the node.
-        if (typeof (oldItem as JSX.Element).type !== "string" || (oldItem as JSX.Element).type !== newDescriptor.type) return false
-        return this.patchIntrinsic(node as Element, oldItem as JSX.Element, newDescriptor)
-      }
-      // The previous descriptor is unknown (was a component) — rebind the whole node
-      // when its tag matches, otherwise rebuild.
-      if (node instanceof Element) return this.rebindIntrinsic(node, newDescriptor)
-      return false
+      // Patch only a known old intrinsic of the same tag. Any other old item rendered a node this
+      // row does not own — a user's raw node, or one an observable replaces on its own — rebuild.
+      if (isJSX(oldItem) === false) return false
+      if (typeof (oldItem as JSX.Element).type !== "string" || (oldItem as JSX.Element).type !== newDescriptor.type) return false
+      return this.patchIntrinsic(node as Element, oldItem as JSX.Element, newDescriptor)
     }
 
     if (node instanceof Text === false || isJSX(oldItem)) return false
@@ -1078,7 +1074,7 @@ class WebInflator extends Inflator implements ListInflation {
         if (bindsAsAttribute(name, isSVG)) WebInflator.subscribeAttribute(element, name, value, this.patchingClone === false)
         else WebInflator.subscribeProperty(name, value, element, this.patchingClone === false)
       } else {
-        this.release(element, name)
+        this.clearProp(element, name, isSVG)
       }
     }
 
@@ -1110,22 +1106,27 @@ class WebInflator extends Inflator implements ListInflation {
         continue
       }
 
-      this.release(element, name)
-      if (bindsAsAttribute(name, isSVG)) {
-        element.removeAttribute(name)
-      } else {
-        // A property bind reflects back into an attribute (`disabled`, `checked`, …), and
-        // a cloned archetype node is snapshotted with the first item's attributes. Dropping
-        // the binding alone leaves both behind, so a sibling that never declared the prop —
-        // patched onto the same clone — would keep the archetype's stale value.
-        try {
-          element.removeAttribute(attributeNameForProperty(name, isSVG))
-          delete (element as any)[name]
-        } catch { /* ignore invalid or non-configurable keys */ }
-      }
+      this.clearProp(element, name, isSVG)
     }
 
     return this.patchChildren(element, oldJsx, newJsx)
+  }
+
+  /** Drops a plain prop that is gone or nullish now — its binding and what it left on the element. */
+  private clearProp(element: Element, name: string, isSVG: boolean): void {
+    this.release(element, name)
+    if (bindsAsAttribute(name, isSVG)) {
+      element.removeAttribute(name)
+      return
+    }
+    // A property bind reflects back into an attribute (`disabled`, `checked`, …), and
+    // a cloned archetype node is snapshotted with the first item's attributes. Dropping
+    // the binding alone leaves both behind, so a sibling that never declared the prop —
+    // patched onto the same clone — would keep the archetype's stale value.
+    try {
+      element.removeAttribute(attributeNameForProperty(name, isSVG))
+      delete (element as any)[name]
+    } catch { /* ignore invalid or non-configurable keys */ }
   }
 
   /** Releases the style bindings a previous `style` prop value created. */
@@ -1233,26 +1234,6 @@ class WebInflator extends Inflator implements ListInflation {
     return true
   }
 
-  /** Rebinds a whole existing element to `newJsx` when the previous descriptor is unknown. */
-  private rebindIntrinsic(element: Element, newJsx: JSX.Element): boolean {
-    const props = (newJsx.props ?? {}) as Record<string, any>
-    if ("mounted" in props) return false
-
-    // The node's tag must match the descriptor — a mismatch needs a fresh element.
-    if (element.tagName.toLowerCase() !== String(newJsx.type).toLowerCase()) return false
-
-    const ev = (element as any).$EV
-    if (ev != null) {
-      for (const event in ev) ev[event] = undefined
-    }
-    WebInflator.dispose(element)
-
-    this.bindIntrinsicProps(newJsx.type as string, props, element, NAMESPACE_SVG.has(newJsx.type as string))
-
-    element.replaceChildren()
-    this.inflateJSXChildren(newJsx, element)
-    return true
-  }
 }
 
 class ShapeNode {
@@ -1325,7 +1306,7 @@ function patchable(oldItem: unknown, next: unknown): boolean {
 
   const newJsx = next as JSX.Element
   if (typeof newJsx.type !== "string") return false
-  if (isJSX(oldItem) === false) return true
+  if (isJSX(oldItem) === false) return false
 
   const oldJsx = oldItem as JSX.Element
   if (oldJsx.type !== newJsx.type) return false
