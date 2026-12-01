@@ -92,7 +92,11 @@ export class ProtonComponent {
         return
       }
     }
-    void this.view.initWith(result)
+    // An async view (promise, async generator) rejects outside any try/catch — report it like a sync throw.
+    this.view.initWith(result)?.catch(thrown => {
+      this.tree.caught(thrown)
+      console.error(thrown)
+    })
   }
 
   /** @internal */
