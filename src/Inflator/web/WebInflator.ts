@@ -60,6 +60,12 @@ interface WebInflatorFlags {
 }
 
 class WebInflator extends Inflator implements ListInflation {
+  constructor() {
+    super()
+    // DOM setup happens on first use, not at import.
+    InsertionGroup.define()
+  }
+
   flags: WebInflatorFlags = {
     skipAsync: false,
     disableJSXCache: false,
@@ -740,6 +746,7 @@ class WebInflator extends Inflator implements ListInflation {
 
   private static bindEvent(event: string, handler: EventListenerOrEventListenerObject, element: Element): void {
     if (DELEGATED_EVENTS.has(event)) {
+      ensureDelegation(element.ownerDocument)
       let ev = (element as any).$EV
       if (ev == null) {
         ev = {}
@@ -1569,15 +1576,14 @@ class DelegatedDispatch {
   }
 }
 
-if (!("$EV" in Node.prototype)) {
-  ; (Node.prototype as any).$EV = undefined
-}
+/** Installs event delegation on `document` once, on the first delegated binding — not at import. */
+function ensureDelegation(document: Document): void {
+  if ((document as { __tama_delegation?: boolean }).__tama_delegation === true) return
+  ; (document as { __tama_delegation?: boolean }).__tama_delegation = true
 
-if (!("__tama_delegation" in document)) {
-  ; (document as any).__tama_delegation = true
-  for (const event of DELEGATED_EVENTS) {
-    document.addEventListener(event, handleDelegatedEvent)
-  }
+  // Same shape for every node: `$EV` lookups stay monomorphic.
+  if (!("$EV" in Node.prototype)) (Node.prototype as any).$EV = undefined
+  for (const event of DELEGATED_EVENTS) document.addEventListener(event, handleDelegatedEvent)
 }
 
 export default WebInflator

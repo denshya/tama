@@ -73,8 +73,15 @@ export class DOMConnectionObserver {
 
 
 
-  private static resizeObserver = new ResizeObserver(this.watch.bind(this))
-  private static intersectionObserver = new IntersectionObserver(this.watch.bind(this), { threshold: 0, root: document.body })
+  // Created on first use, not at import.
+  private static resizeObserverInstance: ResizeObserver | null = null
+  private static intersectionObserverInstance: IntersectionObserver | null = null
+  private static get resizeObserver(): ResizeObserver {
+    return this.resizeObserverInstance ??= new ResizeObserver(entries => DOMConnectionObserver.watch(entries))
+  }
+  private static get intersectionObserver(): IntersectionObserver {
+    return this.intersectionObserverInstance ??= new IntersectionObserver(entries => DOMConnectionObserver.watch(entries), { threshold: 0, root: document.body })
+  }
 
   // constructor(private readonly methods: DOMConnectionObserverMethods) { }
   constructor(private readonly callback: (entries: DOMConnectionObserverEntry[]) => void) { }
