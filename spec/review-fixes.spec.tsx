@@ -188,3 +188,13 @@ describe("Component disposal", () => {
     expect(log).toEqual([])
   })
 })
+
+describe("Async components in lists", () => {
+  it("an async function component renders as a list row", async () => {
+    async function Loads(this: any) { this.disposal; return <b>loaded</b> }
+    const rows = new StateArray<unknown>([<Loads />])
+    const root = mount(<ul>{rows}</ul>)
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(root.textContent).toBe("loaded")
+  })
+})

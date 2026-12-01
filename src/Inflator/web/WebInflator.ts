@@ -1512,9 +1512,14 @@ function toItems<T>(source: IteratorObject<T>): readonly unknown[] {
 }
 
 /** Evaluates a chain of arrow-function components down to the descriptor they render. */
+/** Arrow functions have no `prototype` — but neither do `async function`s, which are components with `this`. */
+function isArrow(factory: Function): boolean {
+  return factory.prototype == null && factory instanceof AsyncFunction.constructor === false
+}
+
 function unwrapArrowComponents(value: unknown): unknown {
   let descriptor = value
-  while (isJSX(descriptor) && typeof descriptor.type === "function" && (descriptor.type as Function).prototype == null) {
+  while (isJSX(descriptor) && typeof descriptor.type === "function" && isArrow(descriptor.type as Function)) {
     descriptor = (descriptor.type as Function)((descriptor as JSX.Element).props)
   }
   return descriptor
