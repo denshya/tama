@@ -36,8 +36,8 @@ class Probe {
 
 function Cls(this: unknown, props: { v: string }) { void this; return <em>{props.v}</em> }
 
-type Kind = "text" | "null" | "b" | "classed" | "fragment" | "arrow" | "class" | "probe" | "probeChild" | "nested"
-const KINDS: Kind[] = ["text", "null", "b", "classed", "fragment", "arrow", "class", "probe", "probeChild", "nested"]
+type Kind = "text" | "null" | "b" | "classed" | "fragment" | "arrow" | "class" | "probe" | "probeChild" | "nested" | "liveChild"
+const KINDS: Kind[] = ["text", "null", "b", "classed", "fragment", "arrow", "class", "probe", "probeChild", "nested", "liveChild"]
 const LETTERS = ["a", "b", "c"]
 
 interface Item { value: unknown, html: string, probe: Probe | null }
@@ -54,6 +54,7 @@ function makeItem(kind: Kind, letter: string, probes: Probe[]): Item {
     case "probe": { const probe = new Probe(letter); probes.push(probe); return { value: probe, html: letter, probe } }
     case "probeChild": { const probe = new Probe(letter); probes.push(probe); return { value: <i>{probe}</i>, html: `<i>${letter}</i>`, probe } }
     case "nested": return { value: <p><b>{letter}</b><s>x</s></p>, html: `<p><b>${letter}</b><s>x</s></p>`, probe: null }
+    case "liveChild": return { value: <p>[{new StateArray([letter, <b>{letter}</b>])}]</p>, html: `<p>[${letter}<b>${letter}</b>]</p>`, probe: null }
   }
 }
 
@@ -174,6 +175,36 @@ describe("List reconciliation (focused cases)", () => {
     document.body.replaceChildren(div)
     list.set([null, "x"])
     expect(html(div)).toBe("<hr>x<br>")
+  })
+
+  it("adjacent live lists keep their positions when either empties", () => {
+    const first = new StateArray<unknown>(["a"])
+    const second = new StateArray<unknown>(["b"])
+    const div = new WebInflator().inflate(<div>{first}{second}<hr /></div>) as HTMLElement
+    document.body.replaceChildren(div)
+
+    first.set([]); second.set(["b", "c"]); first.set(["a"])
+    expect(html(div)).toBe("abc<hr>")
+    second.set([]); first.set(["x", "y"]); second.set(["z"])
+    expect(html(div)).toBe("xyz<hr>")
+  })
+
+  it("a live list keeps its position next to a swapping observable view", () => {
+    const view = new State<unknown>(<b>1</b>)
+    const list = new StateArray<unknown>([])
+    const div = new WebInflator().inflate(<div>{view}{list}<hr /></div>) as HTMLElement
+    document.body.replaceChildren(div)
+
+    view.set(<i>2</i>)
+    list.set(["a", "b"])
+    view.set(<u>3</u>)
+    expect(html(div)).toBe("<u>3</u>ab<hr>")
+  })
+
+  it("renders a class component and a live list among static siblings", () => {
+    function Comp(this: unknown) { void this; return <b>c</b> }
+    const div = new WebInflator().inflate(<div><Comp />{new StateArray<unknown>(["x"])}<hr /></div>) as HTMLElement
+    expect(html(div)).toBe("<b>c</b>x<hr>")
   })
 
   it("removes a long tail in one go and keeps the rest bound", () => {

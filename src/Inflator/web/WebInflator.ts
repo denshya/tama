@@ -245,9 +245,11 @@ class WebInflator extends Inflator implements ListInflation {
           WebInflator.subscribeProperty("textContent", children, parent)
           return
         case ChildrenType.ArrayStatic:
+        case ChildrenType.ArrayReactive:
+          // A JSX children array never changes — only the observables in it do. Each child is placed
+          // directly: components get a region, live lists reconcile in place, no group handles.
           this.inflateStaticChildren(children, parent)
           return
-        case ChildrenType.ArrayReactive:
         case ChildrenType.ObservableIterable:
           this.inflatePositionedIterable(children as never, parent as ParentNode)
           return
@@ -348,6 +350,12 @@ class WebInflator extends Inflator implements ListInflation {
       for (let index = 0; index < children.length; index++) {
         const item = children[index]
         if (host != null && isJSX(item) && typeof item.type === "function" && this.inflateComponentInto(host, item.type, item.props)) continue
+        if (isLiveList(item)) {
+          // Its own anchor: the node before it may belong to a neighboring dynamic region and go away.
+          if (parent instanceof Group === false) parent.appendChild(document.createComment("list"))
+          this.inflatePositionedIterable(item as never, parent as ParentNode)
+          continue
+        }
 
         const child = this.inflate(item) as Node | null
         if (child != null) WebInflator.place(parent, child)
@@ -1334,6 +1342,8 @@ function patchable(oldItem: unknown, next: unknown): boolean {
     case ChildrenType.ArrayReactive: {
       if (newChildren === oldChildren) return true
       if (Array.isArray(newChildren) === false || Array.isArray(oldChildren) === false) return Array.isArray(newChildren) === Array.isArray(oldChildren)
+      // Positional patching maps one child to one node — a live list spans any number of them.
+      for (let index = 0; index < newChildren.length; index++) if (isLiveList(newChildren[index])) return false
       const common = Math.min(oldChildren.length, newChildren.length)
       for (let index = 0; index < common; index++) {
         const child = newChildren[index]
@@ -1344,6 +1354,13 @@ function patchable(oldItem: unknown, next: unknown): boolean {
     }
   }
   return true
+}
+
+/** An observable whose value is a collection — rendered as a reconciled list of nodes. */
+function isLiveList(value: unknown): boolean {
+  if (value == null || typeof value !== "object" || typeof (value as { subscribe?: unknown }).subscribe !== "function") return false
+  const get = (value as { get?: () => unknown }).get
+  return isIterable(typeof get === "function" ? get.call(value) : value)
 }
 
 function isComponentElement(value: unknown): boolean {
