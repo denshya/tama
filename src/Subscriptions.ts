@@ -27,6 +27,8 @@ const fallbackTargets = new WeakMap<object, Binding>()
 let trackingSink: OffsetSet<object> | null = null
 /** Set when a live inner list inflates inside the tracking window. @internal */
 let trackingNestedLiveList = false
+/** `trackingNestedLiveList` of each enclosing window — windows nest when a row inflates an inner list. */
+const outerNestedLiveList: boolean[] = []
 
 function trackIntoSink(target: object): void {
 	trackingSink?.add(target)
@@ -53,6 +55,7 @@ export function noteNestedLiveList(): void {
 export function beginTracking(sink: OffsetSet<object>): OffsetSet<object> | null {
 	const previous = trackingSink
 	trackingSink = sink
+	outerNestedLiveList.push(trackingNestedLiveList)
 	trackingNestedLiveList = false
 	return previous
 }
@@ -64,7 +67,10 @@ export function beginTracking(sink: OffsetSet<object>): OffsetSet<object> | null
  */
 export function endTracking(previous: OffsetSet<object> | null): boolean {
 	trackingSink = previous
-	return trackingNestedLiveList
+	const nested = trackingNestedLiveList
+	// The enclosing window keeps its own note; a dynamic region inside also makes it dynamic.
+	trackingNestedLiveList = (outerNestedLiveList.pop() ?? false) || nested
+	return nested
 }
 
 function headOf(target: object): Binding | null {
