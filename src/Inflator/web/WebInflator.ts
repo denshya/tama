@@ -22,7 +22,7 @@ import { firstNodeOf, groupNodes } from "@/utils/groupNodes"
 import WebNodeBinding from "@/utils/WebNodeBinding"
 
 import { NAMESPACE_MATH, NAMESPACE_SVG } from "./consts"
-import { iterableOf, onDemandRef, truthyNonNull } from "./helpers"
+import { iterableOf, onDemandRef } from "./helpers"
 
 import Inflator from "../Inflator"
 
@@ -411,13 +411,11 @@ class WebInflator extends Inflator implements ListInflation {
         continue
       }
       if (name === "mounted") {
-        if (value != null) {
-          (value as any).valid ??= truthyNonNull
-          if (MountGuard.is(value)) {
-            if (MountGuard.truthy(value)) immediate = true
-            mountGuard ??= new MountGuard(inflated)
-            mountGuard.for(value)
-          }
+        const guard = MountGuard.ofMounted(value)
+        if (guard !== null) {
+          if (MountGuard.truthy(guard as never)) immediate = true
+          mountGuard ??= new MountGuard(inflated)
+          mountGuard.for(guard as never)
         }
         continue
       }
@@ -612,8 +610,7 @@ class WebInflator extends Inflator implements ListInflation {
   }
 
   private static mountGuardOf(props: any): any {
-    const mounted = props?.mounted
-    return mounted != null && MountGuard.is(mounted) ? mounted : null
+    return MountGuard.ofMounted(props?.mounted)
   }
 
   /** Keeps the component's current view in its position — across view swaps and `mounted` changes. */
@@ -623,6 +620,7 @@ class WebInflator extends Inflator implements ListInflation {
 
     component.mounted = mounted
     component.mountState = mountState
+    component.shown = initial
 
     if (sink === null) {
       if (direct && mounted == null && component.hasView === false) {
@@ -682,6 +680,7 @@ class WebInflator extends Inflator implements ListInflation {
     const view = component.view
     view.subscribe(next => {
       const inflated = component.inflate(next)
+      component.shown = inflated
 
       if (view.default == null && view.current == null) {
         WebInflator.showView(component, inflated)
@@ -695,10 +694,10 @@ class WebInflator extends Inflator implements ListInflation {
 
   private static subscribeMounted(component: ProtonComponent, mounted: any): void {
     mounted.subscribe(() => {
-      const newState = mounted.valid(mounted.get?.() ?? mounted.valueOf())
+      const newState = Boolean(mounted.valid(mounted.get?.() ?? mounted.valueOf()))
       if (newState === component.mountState) return
       component.mountState = newState
-      WebInflator.showView(component, component.current)
+      WebInflator.showView(component, component.shown)
     })
   }
 

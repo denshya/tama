@@ -34,6 +34,8 @@ export class ProtonComponent {
   mounted: unknown = null
   /** @internal */
   mountState = true
+  /** @internal The node(s) of the current view — shown again when `mounted` turns valid. */
+  shown: unknown = null
   /** @internal */
   frame = -1
   /** @internal */
