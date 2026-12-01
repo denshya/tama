@@ -115,18 +115,10 @@ class WebInflator extends Inflator implements ListInflation {
   protected inflateObservable<T>(observable: Observable<T> & Partial<AccessorGet<T>>): Node | Text {
     const value = observable.get?.()
 
-    switch (typeof value) {
-      case "object": {
-        if (value instanceof Node) return value
-
-        if (isIterable(value)) return this.inflateIterable(observable as never)
-        if (isJSX(value)) return this.inflateObservableJSX(observable as never)
-
-        throw new TypeError("Can't choose right way to inflate observable of this type: " + value)
-      }
-      default:
-        return this.inflateObservableText(observable)
-    }
+    if (typeof value !== "object") return this.inflateObservableText(observable)
+    if (value !== null && value instanceof Node === false && isJSX(value) === false && isIterable(value)) return this.inflateIterable(observable as never)
+    // Nothing, JSX or a Node — and whatever comes next.
+    return this.inflateObservableNode(observable)
   }
 
   protected inflateObservableText<T>(observable: Observable<T> & Partial<AccessorGet<T>>): Text {
@@ -138,27 +130,62 @@ class WebInflator extends Inflator implements ListInflation {
     return textNode
   }
 
-  protected inflateObservableJSX<T extends JSX.Element>(observable: Observable<T> & Partial<AccessorGet<T>>): Comment {
-    const placeholder = onDemandRef(() => new Comment("ObservableJSX/" + observable.constructor.name))
-
-    const value = observable.get!()
-    let element = this.inflateJSXDeeply(value) as Partial<ChildNode>
-
+  /** A node that follows the observable: swapped in place on every change, an anchor comment while it holds nothing. */
+  protected inflateObservableNode<T>(observable: Observable<T> & Partial<AccessorGet<T>>): Node {
+    const placeholder = onDemandRef(() => new Comment("Observable/" + observable.constructor.name))
     const owner = this.component
-    observable.subscribe?.(value => {
+    const render = (value: unknown): Node => {
       const outer = this.component
       this.component = owner
-      let next
       try {
-        next = this.inflate(value) ?? placeholder.current
+        return (this.inflate(value) as Node | null) ?? placeholder.current
       } finally {
         this.component = outer
       }
+    }
 
-      element.replaceWith?.(next)
-      element = next
+    let node = render(observable.get?.())
+    observable.subscribe?.(value => {
+      const next = render(observable.get?.() ?? value)
+      if (next === node) return
+      ;(node as Partial<ChildNode>).replaceWith?.(next)
+      node = next
     })
-    return element
+    return node
+  }
+
+  /**
+   * Binds the only child of `parent`: text goes to `textContent`, anything else (JSX, a Node) replaces
+   * the content. With `replace`, an existing binding is released first — the patch-path rebind.
+   */
+  private bindSoleChild(parent: Node, source: unknown, replace = false): void {
+    if (source == null) return
+    if (typeof source !== "object" && typeof source !== "function") {
+      parent.textContent = source as string
+      return
+    }
+    // Not a value observable (e.g. a switch handled by an adapter) — it renders itself.
+    if (typeof (source as { get?: unknown }).get !== "function") {
+      const node = this.inflate(source) as Node | null
+      if (node != null) WebInflator.place(parent, node)
+      return
+    }
+    const owner = this.component
+    const apply = (value: unknown) => {
+      if (value == null || typeof value !== "object") {
+        parent.textContent = value as string
+        return
+      }
+      const outer = this.component
+      this.component = owner
+      try {
+        const node = this.inflate(value) as Node | null
+        ;(parent as ParentNode).replaceChildren(...(node != null ? [node] : []))
+      } finally {
+        this.component = outer
+      }
+    }
+    WebInflator.subscribe(source, value => apply((source as { get?: () => unknown }).get?.() ?? value), parent, "textContent", replace)
   }
 
   protected inflateIterable<T, P extends ParentNode = InsertionGroup>(iterable: (IteratorObject<T> & Partial<Observable<IteratorObject<T>>>), parent: P = new InsertionGroup as never): P {
@@ -244,14 +271,10 @@ class WebInflator extends Inflator implements ListInflation {
         case ChildrenType.None:
           return
         case ChildrenType.Primitive:
-          if (typeof children !== "object" && typeof children !== "function") {
-            parent.textContent = children as string
-          } else {
-            WebInflator.subscribeProperty("textContent", children, parent)
-          }
+          this.bindSoleChild(parent, children)
           return
         case ChildrenType.ObservableText:
-          WebInflator.subscribeProperty("textContent", children, parent)
+          this.bindSoleChild(parent, children)
           return
         case ChildrenType.ArrayStatic:
         case ChildrenType.ArrayReactive:
@@ -1177,12 +1200,8 @@ class WebInflator extends Inflator implements ListInflation {
         const text = newJsx.props?.children
         if (this.unchanged(text, oldJsx.props?.children)) return true
 
-        if (typeof text !== "object" && typeof text !== "function") {
-          this.release(element, "textContent")
-          element.textContent = text as string
-        } else {
-          WebInflator.subscribeProperty("textContent", text, element, this.patchingClone === false)
-        }
+        if (typeof text !== "object" && typeof text !== "function") this.release(element, "textContent")
+        this.bindSoleChild(element, text, this.patchingClone === false)
         return true
       }
 
@@ -1492,13 +1511,23 @@ const DELEGATED_EVENTS = new Set([
 
 function handleDelegatedEvent(nativeEvent: Event) {
   let target = nativeEvent.target as Node | null
-  while (target) {
-    const ev = (target as any).$EV
-    const handlers = ev?.[nativeEvent.type]
-    if (typeof handlers === "function") handlers(nativeEvent)
-    else handlers?.dispatch(nativeEvent)
-    if (nativeEvent.cancelBubble) break
-    target = target.parentElement
+  let retargeted = false
+  try {
+    while (target) {
+      const ev = (target as any).$EV
+      const handlers = ev?.[nativeEvent.type]
+      if (handlers != null) {
+        // Handlers see the element they were bound to, as with a native listener.
+        Object.defineProperty(nativeEvent, "currentTarget", { configurable: true, value: target })
+        retargeted = true
+        if (typeof handlers === "function") handlers(nativeEvent)
+        else handlers.dispatch(nativeEvent)
+      }
+      if (nativeEvent.cancelBubble) break
+      target = target.parentElement
+    }
+  } finally {
+    if (retargeted) delete (nativeEvent as { currentTarget?: unknown }).currentTarget
   }
 }
 
