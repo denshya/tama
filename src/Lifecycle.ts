@@ -24,14 +24,18 @@ export class Lifecycle {
         return
       }
 
-      // EffectCleanable
-      this.fsm.onEnter = () => {
-        const cleanup = (arg as EffectCleanable)()
-        this.fsm.onExit = () => {
-          cleanup()
-          this.fsm.onExit = undefined
-        }
+      // EffectCleanable — the effect may return nothing; re-entering cleans up the previous run first.
+      let cleanup: unknown = undefined
+      const runCleanup = () => {
+        const pending = cleanup
+        cleanup = undefined
+        if (typeof pending === "function") pending()
       }
+      this.fsm.onEnter = () => {
+        runCleanup()
+        cleanup = (arg as EffectCleanable)()
+      }
+      this.fsm.onExit = runCleanup
 
       return
     }
