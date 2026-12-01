@@ -1,0 +1,237 @@
+import { describe, expect, it } from "bun:test"
+import { State, StateArray } from "@denshya/reactive"
+
+import WebInflator from "../src/Inflator/web/WebInflator"
+import { flushReleases } from "../src/ReleaseQueue"
+
+/**
+ * Differential test of list reconciliation: random item sequences are applied one after another
+ * and after every step the DOM must equal what the current array describes, and every observable
+ * item must hold exactly as many subscriptions as it has rendered occurrences — removed rows release.
+ */
+
+const html = (node: Node) => (node as Element).innerHTML.replace(/<!--.*?-->/g, "")
+
+/** Deterministic PRNG (mulberry32) so failures are reproducible from the seed. */
+function random(seed: number) {
+  return () => {
+    seed |= 0; seed = seed + 0x6D2B79F5 | 0
+    let t = Math.imul(seed ^ seed >>> 15, 1 | seed)
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t
+    return ((t ^ t >>> 14) >>> 0) / 4294967296
+  }
+}
+
+/** Observable that counts its live subscriptions. */
+class Probe {
+  active = 0
+  constructor(readonly value: string) { }
+  get() { return this.value }
+  subscribe(_next: (value: string) => void) {
+    this.active++
+    let live = true
+    return { unsubscribe: () => { if (live) { live = false; this.active-- } } }
+  }
+}
+
+function Cls(this: unknown, props: { v: string }) { void this; return <em>{props.v}</em> }
+
+type Kind = "text" | "null" | "b" | "classed" | "fragment" | "arrow" | "class" | "probe" | "probeChild" | "nested"
+const KINDS: Kind[] = ["text", "null", "b", "classed", "fragment", "arrow", "class", "probe", "probeChild", "nested"]
+const LETTERS = ["a", "b", "c"]
+
+interface Item { value: unknown, html: string, probe: Probe | null }
+
+function makeItem(kind: Kind, letter: string, probes: Probe[]): Item {
+  switch (kind) {
+    case "text": return { value: letter, html: letter, probe: null }
+    case "null": return { value: null, html: "", probe: null }
+    case "b": return { value: <b>{letter}</b>, html: `<b>${letter}</b>`, probe: null }
+    case "classed": return { value: <i className={letter} title={letter === "a" ? "t" : undefined}>{letter}</i>, html: letter === "a" ? `<i class="a" title="t">a</i>` : `<i class="${letter}">${letter}</i>`, probe: null }
+    case "fragment": return { value: <><s>{letter}</s><s>2</s></>, html: `<s>${letter}</s><s>2</s>`, probe: null }
+    case "arrow": { const Arrow = () => <u>{letter}</u>; return { value: <Arrow />, html: `<u>${letter}</u>`, probe: null } }
+    case "class": return { value: <Cls v={letter} />, html: `<em>${letter}</em>`, probe: null }
+    case "probe": { const probe = new Probe(letter); probes.push(probe); return { value: probe, html: letter, probe } }
+    case "probeChild": { const probe = new Probe(letter); probes.push(probe); return { value: <i>{probe}</i>, html: `<i>${letter}</i>`, probe } }
+    case "nested": return { value: <p><b>{letter}</b><s>x</s></p>, html: `<p><b>${letter}</b><s>x</s></p>`, probe: null }
+  }
+}
+
+type Placement = "sole child" | "between siblings" | "root group"
+
+function setup(placement: Placement, inflator: WebInflator, list: StateArray<unknown>) {
+  const root = document.createElement("div")
+  document.body.replaceChildren(root)
+  switch (placement) {
+    case "sole child":
+      root.append(inflator.inflate(<section>{list}</section>) as Node)
+      return { root, wrap: (inner: string) => `<section>${inner}</section>` }
+    case "between siblings":
+      root.append(inflator.inflate(<section><hr />{list}<br /></section>) as Node)
+      return { root, wrap: (inner: string) => `<section><hr>${inner}<br></section>` }
+    case "root group":
+      root.append(document.createElement("hr"), inflator.inflate(list) as Node, document.createElement("br"))
+      return { root, wrap: (inner: string) => `<hr>${inner}<br>` }
+  }
+}
+
+function run(seed: number, placement: Placement, flags: Partial<WebInflator["flags"]>, steps: number) {
+  const next = random(seed)
+  const pick = <T,>(values: readonly T[]) => values[Math.floor(next() * values.length)]
+
+  const inflator = new WebInflator
+  Object.assign(inflator.flags, flags)
+  const probes: Probe[] = []
+  const list = new StateArray<unknown>([])
+  const { root, wrap } = setup(placement, inflator, list)
+
+  let current: Item[] = []
+  const history: string[] = []
+
+  for (let step = 0; step < steps; step++) {
+    // Mostly small edits of the previous array (keeps identity fast paths hot), sometimes a fresh one.
+    let items: Item[]
+    const mode = next()
+    if (mode < 0.15) {
+      items = []
+    } else if (mode < 0.25) {
+      const length = 33 + Math.floor(next() * 20) // Long enough for bulk removal.
+      items = Array.from({ length }, () => makeItem(pick(KINDS), pick(LETTERS), probes))
+    } else {
+      items = current.slice()
+      const edits = 1 + Math.floor(next() * 3)
+      for (let edit = 0; edit < edits; edit++) {
+        const at = Math.floor(next() * (items.length + 1))
+        const op = next()
+        if (op < 0.4) items.splice(at, 0, makeItem(pick(KINDS), pick(LETTERS), probes))
+        else if (op < 0.7 && items.length > 0) items.splice(Math.min(at, items.length - 1), 1)
+        else if (items.length > 0) items[Math.min(at, items.length - 1)] = makeItem(pick(KINDS), pick(LETTERS), probes)
+      }
+    }
+
+    history.push(items.map(item => item.html || "∅").join(" "))
+    list.set(items.map(item => item.value))
+    flushReleases()
+    current = items
+
+    const context = `seed=${seed} placement=${placement} flags=${JSON.stringify(flags)} step=${step}\n` + history.slice(-4).join("\n")
+    expect(html(root), context).toBe(wrap(items.map(item => item.html).join("")))
+
+    const expectedActive = new Map<Probe, number>()
+    for (const item of items) if (item.probe) expectedActive.set(item.probe, (expectedActive.get(item.probe) ?? 0) + 1)
+    for (const probe of probes) expect(probe.active, context + `\nprobe "${probe.value}"`).toBe(expectedActive.get(probe) ?? 0)
+  }
+
+  list.set([])
+  flushReleases()
+  for (const probe of probes) expect(probe.active, `seed=${seed} after clearing`).toBe(0)
+}
+
+const PLACEMENTS: Placement[] = ["sole child", "between siblings", "root group"]
+const FLAG_SETS: Partial<WebInflator["flags"]>[] = [{}, { deferRelease: true, deferRemoval: true }]
+const SEEDS = [1, 2, 3, 4, 5, 6, 7, 8]
+
+describe("List reconciliation (randomized differential)", () => {
+  for (const placement of PLACEMENTS) {
+    for (const flags of FLAG_SETS) {
+      it(`${placement}, flags ${JSON.stringify(flags)}`, () => {
+        for (const seed of SEEDS) run(seed, placement, flags, 60)
+      })
+    }
+  }
+})
+
+describe("List reconciliation (focused cases)", () => {
+  it("handles null items between rendered ones", () => {
+    const list = new StateArray<unknown>(["a", null, "b"])
+    const div = new WebInflator().inflate(<div>{list}</div>) as HTMLElement
+    expect(html(div)).toBe("ab")
+    list.set(["a", "x", "b"]); expect(html(div)).toBe("axb")
+    list.set([null, null]); expect(html(div)).toBe("")
+    list.set(["c"]); expect(html(div)).toBe("c")
+  })
+
+  it("refills an emptied list in the same position between siblings", () => {
+    const list = new StateArray<unknown>([<b>1</b>])
+    const div = new WebInflator().inflate(<div><hr />{list}<br /></div>) as HTMLElement
+    document.body.replaceChildren(div)
+    list.set([])
+    list.set([<b>2</b>, <b>3</b>])
+    expect(html(div)).toBe("<hr><b>2</b><b>3</b><br>")
+  })
+
+  it("renders items between siblings when the list starts empty", () => {
+    const list = new StateArray<unknown>([])
+    const div = new WebInflator().inflate(<div><hr />{list}<br /></div>) as HTMLElement
+    document.body.replaceChildren(div)
+    list.set(["a"])
+    expect(html(div)).toBe("<hr>a<br>")
+  })
+
+  it("keeps the list between siblings when an update briefly removes its only row", () => {
+    const list = new StateArray<unknown>(["seed"])
+    const div = new WebInflator().inflate(<div><hr />{list}<br /></div>) as HTMLElement
+    document.body.replaceChildren(div)
+    list.set([null, "x"])
+    expect(html(div)).toBe("<hr>x<br>")
+  })
+
+  it("removes a long tail in one go and keeps the rest bound", () => {
+    const labels = Array.from({ length: 50 }, (_, index) => new State(String(index)))
+    const list = new StateArray<unknown>(labels.map(label => <li>{label}</li>))
+    const ul = new WebInflator().inflate(<ul>{list}</ul>) as HTMLElement
+    document.body.replaceChildren(ul)
+
+    list.set(list.get().slice(0, 5))
+    expect(ul.children.length).toBe(5)
+    labels[0].set("zero")
+    expect(ul.children[0].textContent).toBe("zero")
+  })
+
+  it("a patched row removes an attribute whose new value is nullish", () => {
+    const list = new StateArray<unknown>([<i title="t">a</i>])
+    const section = new WebInflator().inflate(<section>{list}</section>) as HTMLElement
+    list.set([<i title={undefined}>a</i>])
+    expect(html(section)).toBe("<i>a</i>")
+    list.set([<i title="t">a</i>, <i title={null as never}>b</i>]) // Second row is cloned from the archetype.
+    expect(html(section)).toBe(`<i title="t">a</i><i>b</i>`)
+  })
+
+  it("a row patched from another tag drops attributes the new descriptor lacks", () => {
+    const list = new StateArray<unknown>([document.createElement("div")])
+    ;(list.get()[0] as HTMLElement).className = "raw"
+    const section = new WebInflator().inflate(<section>{list}</section>) as HTMLElement
+    list.set([<div />])
+    expect(html(section)).toBe("<div></div>")
+  })
+
+  it("does not mutate a raw DOM node the user passed as an item", () => {
+    const raw = document.createElement("div")
+    raw.className = "raw"
+    const list = new StateArray<unknown>([raw])
+    new WebInflator().inflate(<section>{list}</section>)
+    list.set([<div title="new" />])
+    expect(raw.className).toBe("raw")
+    expect(raw.title).toBe("")
+  })
+
+  it("releases bindings created by a component view swap inside a row that also holds an inner list", async () => {
+    const probe = new Probe("p")
+    const swap = new State(false)
+    function Swapper(this: any) {
+      swap.subscribe(on => this.view.set(on ? <i>{probe}</i> : <b>off</b>))
+      return <b>off</b>
+    }
+    const inner = new StateArray<unknown>(["x"])
+    const rows = new StateArray<unknown>([<div><Swapper /><span>{inner}</span></div>])
+    const ul = new WebInflator().inflate(<section>{rows}</section>) as HTMLElement
+    document.body.replaceChildren(ul)
+
+    swap.set(true)
+    await new Promise(resolve => setTimeout(resolve, 40))
+    expect(probe.active).toBe(1)
+
+    rows.set([])
+    expect(probe.active).toBe(0)
+  })
+})
