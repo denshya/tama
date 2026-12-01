@@ -36,8 +36,8 @@ export class ProtonComponent {
   mountState = true
   /** @internal The node(s) of the current view — shown again when `mounted` turns valid. */
   shown: unknown = null
-  /** @internal */
-  frame = -1
+  /** @internal A view swap is waiting for the inflator's `viewScheduler`. */
+  scheduled = false
   /** @internal */
   anchored: ProtonComponent | null = null
 
@@ -45,6 +45,9 @@ export class ProtonComponent {
     this.#origin = inflator
     this.#parent = parent
   }
+
+  /** @internal The inflator that created this component — its flags apply to the component. */
+  get origin(): Inflator { return this.#origin }
 
   get inflator(): Inflator {
     return this.#inflator ??= Inflator.cloneWith(this.#origin, this)

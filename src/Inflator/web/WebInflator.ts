@@ -52,6 +52,11 @@ interface WebInflatorFlags {
    * so `children`, selectors and `:last-child` still see it. `flushReleases()` removes everything pending immediately.
    */
   deferRemoval: boolean
+  /**
+   * Schedules component view swaps after the first one. `null` (default) applies each swap synchronously.
+   * Pass e.g. `requestAnimationFrame` or `queueMicrotask` to batch: swaps made before `apply` runs show only the latest view.
+   */
+  viewScheduler: ((apply: () => void) => unknown) | null
 }
 
 class WebInflator extends Inflator implements ListInflation {
@@ -60,6 +65,7 @@ class WebInflator extends Inflator implements ListInflation {
     disableJSXCache: false,
     deferRelease: false,
     deferRemoval: false,
+    viewScheduler: null,
   }
   /**
    * Custom JSX attributes.
@@ -682,13 +688,18 @@ class WebInflator extends Inflator implements ListInflation {
       const inflated = component.inflate(next)
       component.shown = inflated
 
-      if (view.default == null && view.current == null) {
+      const schedule = (component.origin as WebInflator).flags.viewScheduler
+      if (schedule == null) {
         WebInflator.showView(component, inflated)
         return
       }
 
-      cancelAnimationFrame(component.frame)
-      component.frame = requestAnimationFrame(() => WebInflator.showView(component, inflated))
+      if (component.scheduled) return
+      component.scheduled = true
+      schedule(() => {
+        component.scheduled = false
+        WebInflator.showView(component, component.shown)
+      })
     })
   }
 
