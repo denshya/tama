@@ -50,8 +50,12 @@ describe("Tama.Ref", () => {
   })
 
   it("rebase() returns one ref for many", () => {
-    const merged = ProtonRef.rebase([new ProtonRef(1), new ProtonRef(2)])
+    const refs = [new ProtonRef(1), new ProtonRef(2)]
+    const merged = ProtonRef.rebase(refs)
     expect(merged).toBeInstanceOf(ProtonRef)
+    expect(merged.current).toBe(1)
+    merged.current = 5
+    expect(refs.map(ref => ref.current)).toEqual([5, 5])
   })
 
   it("JSX `ref` receives the element", () => {

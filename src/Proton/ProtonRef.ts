@@ -43,8 +43,16 @@ export namespace ProtonRef {
     if (ref.current == null) throw new ProtonRefError("Required Ref was not satisfied", ref)
   }
 
-  /** Takes all refs and outputs one. */
-  export function rebase<T>(refs: Iterable<ProtonRef<T>>): ProtonRef<T> { }
+  /** Takes all refs and outputs one: assigning to it assigns to every ref, reading reads the first. */
+  export function rebase<T>(refs: Iterable<ProtonRef<T>>): ProtonRef<T> {
+    const targets = [...refs]
+    const merged = new ProtonRef<T>(targets[0]?.current)
+    Object.defineProperty(merged, "current", {
+      get: () => targets[0]?.current,
+      set: (value: T) => { for (const ref of targets) ref.current = value },
+    })
+    return merged
+  }
 
   export function from<T>(other: ProtonRef<T>): ProtonRef<T>
   export function from<T>(other: ProtonRef<T> | T): ProtonRef<T>

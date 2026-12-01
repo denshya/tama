@@ -79,26 +79,25 @@ export class ProtonSwitchWebInflator extends InflatorAdapter {
   inflate(switcher: unknown): unknown {
     if (switcher instanceof ProtonSwitch === false) return
 
-    let previousKey = switcher.current.key
-    const inflatedCache: Record<keyof never, unknown> = {
-      [switcher.current.key]: this.inflator.inflate(switcher.current.value)
-    }
+    // A case that renders nothing is held by a comment, so the switch keeps its position.
+    const inflateCase = (value: unknown): Node => (this.inflator.inflate(value) as Node | null) ?? document.createComment("ProtonSwitch")
+
+    const inflatedCache = new Map<keyof never, Node>()
+    let shown = inflateCase(switcher.current.value)
+    inflatedCache.set(switcher.current.key, shown)
 
     switcher.subscribe(() => {
-      if (switcher.current.key in inflatedCache === false) {
-        inflatedCache[switcher.current.key] = this.inflator.inflate(switcher.current.value)
+      let next = inflatedCache.get(switcher.current.key)
+      if (next === undefined) {
+        next = inflateCase(switcher.current.value)
+        inflatedCache.set(switcher.current.key, next)
       }
+      if (next === shown) return
 
-      const previousInflated = inflatedCache[previousKey]
-      const currentInflated = inflatedCache[switcher.current.key]
-
-      if (previousInflated instanceof Element && currentInflated instanceof Element) {
-        previousInflated.replaceWith(currentInflated)
-      }
-
-      previousKey = switcher.current.key
+      ;(shown as ChildNode).replaceWith(next)
+      shown = next
     })
 
-    return inflatedCache[switcher.current.key]
+    return shown
   }
 }
