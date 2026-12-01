@@ -160,8 +160,9 @@ class WebInflator extends Inflator implements ListInflation {
    */
   private bindSoleChild(parent: Node, source: unknown, replace = false): void {
     if (source == null) return
+    // Stringified up front: DOM implementations differ on falsy `textContent` values (`0`).
     if (typeof source !== "object" && typeof source !== "function") {
-      parent.textContent = source as string
+      parent.textContent = String(source)
       return
     }
     // Not a value observable (e.g. a switch handled by an adapter) — it renders itself.
@@ -173,7 +174,7 @@ class WebInflator extends Inflator implements ListInflation {
     const owner = this.component
     const apply = (value: unknown) => {
       if (value == null || typeof value !== "object") {
-        parent.textContent = value as string
+        parent.textContent = value == null ? "" : String(value)
         return
       }
       const outer = this.component
