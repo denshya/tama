@@ -63,7 +63,10 @@ export class CallbackList<T> {
 
     try {
       const callbacks = this.callbacks
-      for (let index = 0; index < this.tail; index++) {
+      // Callbacks added while dispatching wait for the next dispatch (like EventTarget) — a callback
+      // that re-subscribes itself would otherwise run forever. `clear()` meanwhile shrinks `tail`.
+      const end = this.tail
+      for (let index = 0; index < end && index < this.tail; index++) {
         const callback = callbacks[index]
         if (callback !== undefined) callback(value)
       }
@@ -80,7 +83,10 @@ export class CallbackList<T> {
 
     try {
       const callbacks = this.callbacks
-      for (let index = 0; index < this.tail; index++) {
+      // Callbacks added while dispatching wait for the next dispatch (like EventTarget) — a callback
+      // that re-subscribes itself would otherwise run forever. `clear()` meanwhile shrinks `tail`.
+      const end = this.tail
+      for (let index = 0; index < end && index < this.tail; index++) {
         const callback = callbacks[index]
         if (callback !== undefined) (callback as () => void)()
       }
