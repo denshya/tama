@@ -215,8 +215,17 @@ class WebInflator extends Inflator implements ListInflation {
     if (typeof jsx.type === "function") return inflated
 
     this.inflateJSXChildren(jsx, inflated)
+    if (jsx.type === "select") WebInflator.syncSelectValue(inflated, jsx.props?.value)
 
     return inflated
+  }
+
+  /** A select's value only applies once its options exist — set it again after the children inflate. */
+  private static syncSelectValue(node: Node, source: unknown): void {
+    const select = (node.nodeType === Node.COMMENT_NODE ? (node as Comment & { inflated?: Element }).inflated : node) as HTMLSelectElement | undefined
+    if (select == null || source == null) return
+    const value = typeof source === "object" || typeof source === "function" ? (source as { get?: () => unknown }).get?.() : source
+    if (value != null) select.value = String(value)
   }
 
   private inflateJSXChildren(jsx: JSX.Element, parent: Node): void {
