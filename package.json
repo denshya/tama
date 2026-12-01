@@ -33,7 +33,7 @@
     "@types/bun": "1.4.4",
     "@typescript-eslint/eslint-plugin": "8.72.2",
     "@typescript-eslint/parser": "8.72.2",
-    "eslint": "10.14.0",
+    "eslint": "10.16.0",
     "eslint-plugin-simple-import-sort": "14.0.0",
     "eslint-plugin-unused-imports": "4.4.1",
     "oxc-resolver": "^11.24.2",
