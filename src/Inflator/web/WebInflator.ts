@@ -89,6 +89,7 @@ class WebInflator extends Inflator implements ListInflation {
     return super.inflate(subject) as never
   }
   protected inflatePrimitive(primitive: unknown): Text {
+    if (typeof primitive === "object") throw new TypeError("Objects are not valid JSX children", { cause: { child: primitive } })
     return document.createTextNode(primitive as string)
   }
 

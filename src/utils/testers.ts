@@ -22,8 +22,12 @@ export function isIterable<T>(value: unknown): value is Iterable<T> {
   return value instanceof Object && value[Symbol.iterator]
 }
 
+/**
+ * A JSX element is an object with both `type` and `props` (`props` may be `null`). A `type` field alone is not enough:
+ * records like `{ type: "user" }`, `File`, `Blob` or `Event` carry one too. Hand-built `{ type, props }` objects still count.
+ */
 export function isJSX(value: unknown): value is JSX.Element {
-  return value != null && !Array.isArray(value) && value.type != null
+  return value != null && typeof value === "object" && (value as { type?: unknown }).type != null && "props" in value && Array.isArray(value) === false
 }
 
 export function isPrimitive(value: unknown): boolean {
