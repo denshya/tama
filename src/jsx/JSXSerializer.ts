@@ -1,6 +1,5 @@
 import { AsyncFunction, AsyncGeneratorFunction } from "@/BuiltinObjects"
 import { NAMESPACE_SVG } from "@/Inflator/web/consts"
-import { JSXTemplate } from "@/JSXTemplate"
 import WebInflator from "@/Inflator/web/WebInflator"
 import { kebabCase } from "@/utils/string"
 import { isIterable, isJSX, isObservableGetter, isRecord } from "@/utils/testers"
@@ -35,9 +34,6 @@ class WebJSXSerializer {
     if (isJSX(value)) {
       if (typeof value.type === "function") {
         return this.componentToString(value.type, value.props)
-      }
-      if (value.type instanceof JSXTemplate) {
-        return value.type.serialize(value.props, (props, tag) => WebJSXSerializer.jsxAttributesToString.call(this, props, tag), child => this.toString(child))
       }
       return this.jsxToString(value)
     }

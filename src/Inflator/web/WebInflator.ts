@@ -7,14 +7,13 @@ import { CallbackList } from "@/CallbackList"
 import { ComponentRegion } from "@/ComponentRegion"
 import { Disposal } from "@/Disposal"
 import { InsertionGroup } from "@/InsertionGroup"
-import { JSXTemplate, TemplateHole } from "@/JSXTemplate"
 import { attributeNameForProperty, bindsAsAttribute, normalizeAttributeName } from "@/jsx/attributes"
 import { CustomAttributesMap, JSXAttributeSetup } from "@/jsx/JSXCustomizationAPI"
 import { MountGuard } from "@/MountGuard"
 import Observable from "@/Observable"
 import { ComponentHost, ProtonComponent } from "@/Proton/ProtonComponent"
 import { ProtonRef } from "@/Proton/ProtonRef"
-import { ChildrenType, classifyChildren } from "@/jsx/ProtonJSX"
+import { ChildrenType } from "@/jsx/ProtonJSX"
 import { ListArchetype, ListArchetypes, ListInflation, ListReconciler, ListRecord } from "@/Reconciler/ListReconciler"
 import { noteNestedLiveList, subscriptions } from "@/Subscriptions"
 import { Primitive } from "@/type-helpers"
@@ -103,9 +102,6 @@ class WebInflator extends Inflator implements ListInflation {
       case "string": return this.inflateIntrinsic(jsx)
       case "function": return this.inflateComponent(jsx.type, jsx.props)
       case "symbol": return this.inflateFragment()
-      case "object":
-        if (jsx.type instanceof JSXTemplate) return this.inflateTemplate(jsx.type, jsx.props as unknown[])
-        break
       default: break
     }
 
@@ -265,7 +261,7 @@ class WebInflator extends Inflator implements ListInflation {
     this.inflateChildren(jsx.props!.children, childrenType, actualParent)
   }
 
-  /** Inflates `children` of the given shape into `parent` — shared by JSX elements and template content holes. */
+  /** Inflates `children` of the given shape into `parent`. */
   private inflateChildren(children: unknown, childrenType: ChildrenType, parent: Node): void {
     try {
       switch (childrenType) {
@@ -312,60 +308,6 @@ class WebInflator extends Inflator implements ListInflation {
       }
     }
     parent.appendChild(node)
-  }
-
-  /**
-   * Instantiates a template compiled by the `@jsx_template` pragma and fills its holes with the
-   * same binding logic regular JSX uses: props holes through `bindIntrinsicProps`, content holes
-   * through `inflateChildren`, child holes inflated in place of their marker.
-   */
-  private inflateTemplate(template: JSXTemplate, values: unknown[]): Node {
-    const nodes = new Array<Node>(values.length)
-    const root = template.instantiate(nodes)
-    const kinds = template.kinds
-    let result: Node = root
-
-    for (let hole = 0; hole < values.length; hole++) {
-      const node = nodes[hole]
-      const value = values[hole]
-
-      switch (kinds[hole]) {
-        case TemplateHole.Props: {
-          const element = node as Element
-          const guard = this.bindIntrinsicProps(element.localName, value as Record<string, any>, element, element.namespaceURI === SVG_NAMESPACE)
-          if (guard !== null && guard.immediate) {
-            const placeholder = guard.placeholder.current
-            ;(placeholder as Comment & { inflated?: Element }).inflated = element
-            if (element === root) result = placeholder
-            else element.replaceWith(placeholder)
-          }
-          break
-        }
-        case TemplateHole.Content:
-          this.inflateChildren(value, classifyChildren(value), node)
-          break
-        case TemplateHole.Child: {
-          const child = value == null ? null : this.inflate(value) as Node | null
-          if (child != null) WebInflator.placeBefore(node as ChildNode, child)
-          ;(node as ChildNode).remove()
-          break
-        }
-      }
-    }
-
-    return result
-  }
-
-  /** Inserts `node` before `reference`, unwrapping groups the same way `place` does. */
-  private static placeBefore(reference: ChildNode, node: Node): void {
-    if (node instanceof Group) {
-      const nodes = groupNodes(node)
-      if (nodes.length > 0) {
-        for (let index = 0; index < nodes.length; index++) WebInflator.placeBefore(reference, nodes[index])
-        return
-      }
-    }
-    reference.parentNode!.insertBefore(node, reference)
   }
 
   /** Static children never reconcile — inflate and append them directly, no list records. */
@@ -1528,7 +1470,6 @@ function styleKey(property: string): string {
   return key
 }
 
-const SVG_NAMESPACE = "http://www.w3.org/2000/svg"
 const FORM_CONTROLS = new Set(["input", "textarea", "select"])
 const FORM_VALUE_PROPS = new Set(["value", "valueAsNumber", "valueAsDate"])
 

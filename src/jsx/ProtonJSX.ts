@@ -11,8 +11,7 @@ export enum ChildrenType {
   ObservableIterable = 6,
 }
 
-/** @internal */
-export function classifyChildren(children: unknown): ChildrenType {
+function classifyChildren(children: unknown): ChildrenType {
   if (children == null) return ChildrenType.None
 
   if (typeof children !== "object" || children === null) {
