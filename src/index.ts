@@ -4,6 +4,10 @@ export { default as Tama } from "./Proton/Proton"
 
 export { Ref } from "./Ref"
 
+export { JSXTemplate, jsxTemplate, TemplateHole } from "./JSXTemplate"
+
+export { flushReleases } from "./ReleaseQueue"
+
 
 
 export { ProtonSwitchWebInflator } from "./Proton/ProtonSwitch"

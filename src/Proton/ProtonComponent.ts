@@ -1,39 +1,128 @@
 import { Messager } from "@denshya/reactive"
 
+import { AsyncGeneratorPrototype } from "@/BuiltinObjects"
 import { Disposal } from "@/Disposal"
 import Inflator from "@/Inflator/Inflator"
 import TreeContextAPI from "@/TreeContextAPI"
 
 import ViewAPI from "../ProtonViewAPI"
 
+/** @internal */
+export interface ComponentHost {
+  viewCreated(component: ProtonComponent): void
+  disposalCreated(component: ProtonComponent, disposal: Disposal): void
+}
+
 export class ProtonComponent {
-  public readonly view: ViewAPI
-  public readonly tree: TreeAPI
-  public readonly inflator: Inflator
-  public readonly disposal: Disposal
+  readonly #origin: Inflator
+  readonly #parent: ProtonComponent | undefined
+  #inflator: Inflator | null = null
+  #view: ViewAPI | null = null
+  #tree: TreeAPI | null = null
+  #disposal: Disposal | null = null
+  #initial: unknown = null
+
+  /** @internal */
+  host: ComponentHost | null = null
+  /** @internal */
+  sink: unknown = null
+  /** @internal */
+  parentNode: unknown = null
+  /** @internal */
+  node: unknown = null
+  /** @internal */
+  mounted: unknown = null
+  /** @internal */
+  mountState = true
+  /** @internal */
+  frame = -1
+  /** @internal */
+  anchored: ProtonComponent | null = null
 
   constructor(inflator: Inflator, parent?: ProtonComponent) {
-    this.inflator = Inflator.cloneWith(inflator, this)
-    this.view = new ViewAPI
-    this.tree = new TreeAPI(parent?.tree)
-    this.disposal = new Disposal
+    this.#origin = inflator
+    this.#parent = parent
+  }
+
+  get inflator(): Inflator {
+    return this.#inflator ??= Inflator.cloneWith(this.#origin, this)
+  }
+
+  get view(): ViewAPI {
+    let view = this.#view
+    if (view === null) {
+      view = this.#view = new ViewAPI(this.#initial)
+      this.#initial = null
+      this.host?.viewCreated(this)
+    }
+    return view
+  }
+
+  get tree(): TreeAPI {
+    return this.#tree ??= new TreeAPI(this.#parent?.tree)
+  }
+
+  get disposal(): Disposal {
+    let disposal = this.#disposal
+    if (disposal === null) {
+      disposal = this.#disposal = new Disposal
+      this.host?.disposalCreated(this, disposal)
+    }
+    return disposal
+  }
+
+  /** @internal */
+  get hasView(): boolean { return this.#view !== null }
+  /** @internal */
+  get existingDisposal(): Disposal | null { return this.#disposal }
+  /** @internal */
+  get current(): unknown { return this.#view !== null ? this.#view.current : this.#initial }
+
+  /** @internal */
+  init(result: unknown): void {
+    if (this.#view === null) {
+      if (result == null) return
+      if (typeof result !== "function" && result instanceof Promise === false && result.constructor !== AsyncGeneratorPrototype) {
+        this.#initial = result
+        return
+      }
+    }
+    void this.view.initWith(result)
+  }
+
+  /** @internal */
+  inflate(subject: unknown): unknown {
+    const own = this.#inflator
+    if (own !== null) return own.inflate(subject)
+
+    const origin = this.#origin
+    const outer = origin.component
+    origin.component = this
+    try {
+      return origin.inflate(subject)
+    } finally {
+      origin.component = outer
+    }
   }
 }
 
 
 
 class TreeAPI {
-  public readonly context: TreeContextAPI
+  #context: TreeContextAPI | null = null
+  #thrown: Messager<unknown> | null = null
 
-  constructor(private readonly parent: TreeAPI | undefined) {
-    this.context = new TreeContextAPI(this.parent?.context)
+  constructor(private readonly parent: TreeAPI | undefined) { }
 
-    parent?.thrown.subscribe(this.thrown.dispatch.bind(this.thrown))
+  /** Created on first use, linked to the parent's context. */
+  get context(): TreeContextAPI {
+    return this.#context ??= new TreeContextAPI(this.parent?.context)
   }
 
-  /** @internal */
-  readonly thrown: Messager<unknown> = new Messager<unknown>
-  /** @internal */
-  caught(thrown: unknown): void { this.thrown.dispatch(thrown) }
-  catch(callback: (thrown: unknown) => void): void { void this.thrown.subscribe(callback) }
+  /** @internal Notifies this component's handlers first, then bubbles up to the parents. */
+  caught(thrown: unknown): void {
+    this.#thrown?.dispatch(thrown)
+    this.parent?.caught(thrown)
+  }
+  catch(callback: (thrown: unknown) => void): void { void (this.#thrown ??= new Messager<unknown>).subscribe(callback) }
 }

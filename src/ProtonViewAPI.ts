@@ -7,7 +7,10 @@ import { AsyncGeneratorPrototype } from "./BuiltinObjects"
 class ViewAPI extends EventSignal<unknown> {
   declare default: unknown
 
-  constructor() { super(null) }
+  constructor(initial: unknown = null) {
+    super(initial)
+    if (initial != null) this.default = initial
+  }
 
   async setIterable(iterable: Iterator<unknown> | AsyncIterator<unknown>): Promise<void> {
     let yieldResult: IteratorResult<unknown> = { done: false, value: undefined }
@@ -18,9 +21,16 @@ class ViewAPI extends EventSignal<unknown> {
   }
 
   /** @internal */
-  async initWith(returnResult: unknown): Promise<void> {
+  initWith(returnResult: unknown): Promise<void> | void {
     if (returnResult == null) return
-    if (returnResult.constructor === AsyncGeneratorPrototype) {
+    if (returnResult.constructor === AsyncGeneratorPrototype || returnResult instanceof Promise) return this.initAsync(returnResult)
+
+    this.default = returnResult
+    this.set(this.default)
+  }
+
+  private async initAsync(returnResult: unknown): Promise<void> {
+    if (returnResult!.constructor === AsyncGeneratorPrototype) {
       await this.setIterable(returnResult as any)
 
       if (this.current != null) {
@@ -31,9 +41,7 @@ class ViewAPI extends EventSignal<unknown> {
       return
     }
 
-    if (returnResult instanceof Promise) returnResult = await returnResult
-
-    this.default = returnResult
+    this.default = await returnResult
     this.set(this.default)
   }
 }

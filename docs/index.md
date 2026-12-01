@@ -10,6 +10,12 @@ It is designed to feel familiar to React developers while keeping state, routing
 - [App Readiness Audit](./app-readiness-audit.md)
 - [Specification](./specification.md)
 
+## Demos
+
+- [Counter](./demos/counter.mdx)
+- [Temperature Converter](./demos/temperature-converter.mdx)
+- [Todo](./demos/todo.mdx)
+
 ## Core Ideas
 
 - Components run once instead of rerendering on every state change.

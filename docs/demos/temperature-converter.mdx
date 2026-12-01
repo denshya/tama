@@ -1,0 +1,154 @@
+---
+title: Temperature Converter
+sidebar_label: Temperature Converter
+sidebar_position: 2
+description: Two inputs that stay in sync, with explicit validation and no effect loop.
+---
+
+import { DemoPanel } from "./_components/DemoPanel"
+import { TemperatureDemo } from "./_components/TemperatureDemo"
+
+# Temperature Converter
+
+Two text fields, one conversion, and one rule: an invalid number must not overwrite the other field.
+The demo is a compact case study in explicit data flow without effects.
+
+## What this demo shows
+
+- Two writable `State<string>` values, one per field.
+- Validation happens in the event handler, not in a render pass.
+- The other field is updated only after the input parses as a number.
+- `summary` is a `State.f` template over both fields, so it updates automatically.
+- The error message is a separate text binding.
+- No effect, no watcher, no loop guard.
+
+## Live demo
+
+<DemoPanel title="Temperature Converter" render={() => <TemperatureDemo />} />
+
+## How it works
+
+1. Each input is bound with `value={state.readonly}`. The binding is one-way; the input handler writes the state.
+2. The `input` handler reads `event.target.value` and validates it.
+3. A valid number is converted and written into the other state.
+4. An invalid number leaves the other state untouched and writes an error.
+5. `summary` is a `State.f` template over both fields. It updates whenever either field changes, without a manual refresh.
+
+## Code
+
+```tsx title="TemperatureDemo.tsx"
+import { State } from "@denshya/reactive"
+
+const round = (value: number) => Math.round(value * 100) / 100
+const toFahrenheit = (celsius: number) => celsius * 9 / 5 + 32
+const toCelsius = (fahrenheit: number) => (fahrenheit - 32) * 5 / 9
+const tempFormat = (value: string) => value.trim() || "?"
+
+export function TemperatureDemo() {
+  const celsius = new State("0")
+  const fahrenheit = new State("32")
+  const error = new State("")
+
+  // The docs build uses a Tama version whose two-way input binding re-enters
+  // the state. One-way views plus explicit handlers avoid that loop.
+  const celsiusInput = celsius.readonly
+  const fahrenheitInput = fahrenheit.readonly
+
+  const summary = State.f`${celsius.to(tempFormat)} °C = ${fahrenheit.to(tempFormat)} °F`
+
+  const updateFromCelsius = (event: Event) => {
+    const text = (event.target as HTMLInputElement).value
+    celsius.set(text)
+
+    if (text.trim() === "") {
+      fahrenheit.set("")
+      error.set("")
+      return
+    }
+
+    const value = Number(text)
+    if (!Number.isFinite(value)) {
+      error.set("Celsius must be a number")
+      return
+    }
+
+    error.set("")
+    fahrenheit.set(String(round(toFahrenheit(value))))
+  }
+
+  const updateFromFahrenheit = (event: Event) => {
+    const text = (event.target as HTMLInputElement).value
+    fahrenheit.set(text)
+
+    if (text.trim() === "") {
+      celsius.set("")
+      error.set("")
+      return
+    }
+
+    const value = Number(text)
+    if (!Number.isFinite(value)) {
+      error.set("Fahrenheit must be a number")
+      return
+    }
+
+    error.set("")
+    celsius.set(String(round(toCelsius(value))))
+  }
+
+  return (
+    <div className="demo-temperature">
+      <label className="demo-field">
+        <span>Celsius</span>
+        <input value={celsiusInput} inputMode="decimal" ariaLabel="Celsius" on={{ input: updateFromCelsius }} />
+      </label>
+
+      <label className="demo-field">
+        <span>Fahrenheit</span>
+        <input value={fahrenheitInput} inputMode="decimal" ariaLabel="Fahrenheit" on={{ input: updateFromFahrenheit }} />
+      </label>
+
+      <p className="demo-temperature__summary">{summary}</p>
+      <p className="demo-temperature__error" role="alert">{error}</p>
+    </div>
+  )
+}
+```
+
+## Breakdown
+
+### One-way binding, explicit writes
+
+`value={celsius.readonly}` writes the state into the input and re-writes it whenever the state changes. It does not attach a two-way write-back listener. The input handler is the only writer. That keeps the conversion path explicit and avoids a write-back loop between the two fields.
+
+The writable `celsius` and `fahrenheit` states remain the model. `readonly` is a view of a state, not a copy.
+
+In a Tama build with the fixed two-way binding, this becomes `value={celsius}` and the handler sets only the other field. The docs build pins the older binding, so the demo uses the compatible form.
+
+### `event.target`, not `event.currentTarget`
+
+Tama delegates events at the document level. `event.currentTarget` is the document in the current implementation. Use `event.target` and narrow it to `HTMLInputElement`.
+
+### Validation is ordinary code
+
+There is no schema layer and no render-time validation pass. If the text does not parse, the handler writes an error and returns. The other field keeps its last valid value, which is exactly the 7GUIs requirement.
+
+### The summary is a derived template
+
+`State.f` builds a string from observable values and returns a `State<string>`. It is the string form of `State.combine`. The template subscribes to both fields, so the summary updates without a manual refresh. `tempFormat` is a plain string helper; `celsius.to(tempFormat)` and `fahrenheit.to(tempFormat)` connect it at the state boundary. The helper does not import or know about `State`, so it can be tested and reused on its own.
+
+## Try it
+
+- Add Kelvin as a third field.
+- Show "Enter a temperature" when both fields are empty.
+- Round to one decimal and keep the trailing zero.
+- Show the formula next to the inputs.
+- Swap the fields so Fahrenheit comes first.
+- Reject values below absolute zero.
+
+## Related
+
+- [Counter](./counter.mdx)
+- [Todo](./todo.mdx)
+- [Forms](../../learn/how-to-use/forms.md)
+- [7GUIs: Temperature Converter](https://eugenkiss.github.io/7guis/tasks#temp)

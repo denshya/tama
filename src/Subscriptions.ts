@@ -1,25 +1,30 @@
+import { OffsetSet } from "@/OffsetSet"
+
 /**
  * Registry of subscriptions bound to runtime objects (usually DOM nodes), keyed by
  * binding name — property, attribute, event, style entry — so a single binding can
  * be released for rebinding, or a whole target disposed deterministically when it
  * leaves the document.
  *
- * Most keys hold exactly one subscription, so an entry stores it directly and only
- * allocates a set once a second subscription lands on the same key.
- *
- * Node targets keep their map in a `$tamaBindings` expando — the same pattern as
- * the `$EV` event expandos — so the dispose walk is a property read instead of a
- * hash lookup and the map dies with the node even when it is never released
- * explicitly. Non-Node targets fall back to a central WeakMap.
+ * Each binding is one record in a singly linked list. A Node target holds the list head in
+ * a `$tamaBindings` expando — the same pattern as the `$EV` event expandos. Thus a bind
+ * allocates only its own record, and the list dies with the node. Non-Node targets fall
+ * back to a central WeakMap.
  */
-type Entry = { unsubscribe(): void } | Set<{ unsubscribe(): void }>
+interface Binding {
+	key: PropertyKey
+	subscription: { unsubscribe(): void }
+	callback: ((value: unknown) => void) | null
+	kind: number
+	next: Binding | null
+}
 
 const BINDINGS = "$tamaBindings"
 
-const fallbackTargets = new WeakMap<object, Map<PropertyKey, Entry>>()
+const fallbackTargets = new WeakMap<object, Binding>()
 
 /** Active bound-node sink, set while a list record inflates or patches. @internal */
-let trackingSink: Set<object> | null = null
+let trackingSink: OffsetSet<object> | null = null
 /** Set when a live inner list inflates inside the tracking window. @internal */
 let trackingNestedLiveList = false
 
@@ -28,9 +33,10 @@ function trackIntoSink(target: object): void {
 }
 
 /**
- * Marks the current tracking window as containing a live inner list — its region
- * can grow bound nodes at runtime, outside any window, so a bound set would go
- * stale. Records of such items fall back to the subtree release walk.
+ * Marks the current tracking window as containing a dynamic region — a live inner
+ * list or a swappable component view — that can bind nodes at runtime, outside any
+ * window, so a bound set would go stale. Records of such items fall back to the
+ * subtree release walk.
  * @internal
  */
 export function noteNestedLiveList(): void {
@@ -38,110 +44,119 @@ export function noteNestedLiveList(): void {
 }
 
 /**
- * Runs `fn` while collecting every target that receives a tracked binding —
- * the reconciler stores the set so destruction releases exactly the bound
+ * Starts collecting every target that receives a tracked binding into `sink` —
+ * the reconciler keeps the set so destruction releases exactly the bound
  * nodes instead of walking whole subtrees.
+ * @returns the previous sink, to hand back to `endTracking`.
  * @internal
  */
-export function collectTracked<T>(fn: () => T): { result: T, tracked: Set<object>, nestedLiveList: boolean } {
+export function beginTracking(sink: OffsetSet<object>): OffsetSet<object> | null {
 	const previous = trackingSink
-	const tracked = new Set<object>
-	trackingSink = tracked
+	trackingSink = sink
 	trackingNestedLiveList = false
-	try {
-		const result = fn()
-		return { result, tracked, nestedLiveList: trackingNestedLiveList }
-	} finally {
-		trackingSink = previous
-	}
+	return previous
 }
 
-function bindingsOf(target: object, create: boolean): Map<PropertyKey, Entry> | undefined {
-	let bindings: Map<PropertyKey, Entry> | undefined
+/**
+ * Restores the `previous` sink.
+ * @returns whether a live inner list inflated inside the tracking window.
+ * @internal
+ */
+export function endTracking(previous: OffsetSet<object> | null): boolean {
+	trackingSink = previous
+	return trackingNestedLiveList
+}
 
+function headOf(target: object): Binding | null {
+	if (target instanceof Node) return (target as any)[BINDINGS] ?? null
+	return fallbackTargets.get(target) ?? null
+}
+
+function setHead(target: object, head: Binding | null): void {
 	if (target instanceof Node) {
-		bindings = (target as any)[BINDINGS]
-		if (bindings == null && create) {
-			bindings = new Map
-			;(target as any)[BINDINGS] = bindings
-		}
-		return bindings
-	}
-
-	bindings = fallbackTargets.get(target)
-	if (bindings == null && create) {
-		bindings = new Map
-		fallbackTargets.set(target, bindings)
-	}
-	return bindings
-}
-
-function unsubscribeEntry(entry: Entry): void {
-	if (entry instanceof Set) {
-		for (const subscription of entry) subscription.unsubscribe()
+		(target as any)[BINDINGS] = head
 		return
 	}
-	entry.unsubscribe()
+	if (head === null) fallbackTargets.delete(target)
+	else fallbackTargets.set(target, head)
 }
 
 export class Subscriptions {
 	/** Tracks `subscription` under `key` on `target`. */
-	track(target: object, key: PropertyKey, subscription: { unsubscribe(): void }): void {
+	track(target: object, key: PropertyKey, subscription: { unsubscribe(): void }, callback: ((value: unknown) => void) | null = null, kind: number = 0): void {
 		trackIntoSink(target)
-		const bindings = bindingsOf(target, true)!
+		setHead(target, { key, subscription, callback, kind, next: headOf(target) })
+	}
 
-		const entry = bindings.get(key)
-		if (entry == null) {
-			bindings.set(key, subscription)
-			return
+	reusable(target: object, key: PropertyKey, kind: number): ((value: unknown) => void) | null {
+		for (let binding = headOf(target); binding !== null; binding = binding.next) {
+			if (binding.key === key) return binding.kind === kind ? binding.callback : null
 		}
-		if (entry instanceof Set) {
-			entry.add(subscription)
-			return
-		}
-		bindings.set(key, new Set([entry, subscription]))
+		return null
 	}
 
 	/** Releases the entry under `key` and tracks `subscription` in its place — the rebind path. */
-	replace(target: object, key: PropertyKey, subscription: { unsubscribe(): void }): void {
+	replace(target: object, key: PropertyKey, subscription: { unsubscribe(): void }, callback: ((value: unknown) => void) | null = null, kind: number = 0): void {
 		trackIntoSink(target)
-		const bindings = bindingsOf(target, true)!
-
-		const entry = bindings.get(key)
-		if (entry != null) unsubscribeEntry(entry)
-		bindings.set(key, subscription)
+		for (let binding = headOf(target); binding !== null; binding = binding.next) {
+			if (binding.key !== key) continue
+			binding.subscription.unsubscribe()
+			binding.subscription = subscription
+			binding.callback = callback
+			binding.kind = kind
+			this.#releaseAfter(binding, key)
+			return
+		}
+		setHead(target, { key, subscription, callback, kind, next: headOf(target) })
 	}
 
 	/** Releases every subscription tracked under `key` on `target`. */
 	release(target: object, key: PropertyKey): void {
-		const bindings = bindingsOf(target, false)
-		const entry = bindings?.get(key)
-		if (entry == null) return
+		let head = headOf(target)
+		if (head === null) return
 
-		unsubscribeEntry(entry)
-		bindings!.delete(key)
-		if (bindings!.size === 0) this.#forget(target)
+		const first = head
+		while (head !== null && head.key === key) {
+			head.subscription.unsubscribe()
+			head = head.next
+		}
+		if (head !== null) this.#releaseAfter(head, key)
+		if (head !== first) setHead(target, head)
 	}
 
 	/** Releases every subscription tracked on `target` and forgets the target. */
 	dispose(target: object): void {
-		const bindings = bindingsOf(target, false)
-		if (bindings == null) return
+		const head = headOf(target)
+		if (head === null) return
 
-		for (const entry of bindings.values()) unsubscribeEntry(entry)
-		bindings.clear()
-		this.#forget(target)
+		for (let binding: Binding | null = head; binding !== null; binding = binding.next) binding.subscription.unsubscribe()
+		setHead(target, null)
+	}
+
+	find(target: object, key: PropertyKey): { unsubscribe(): void } | null {
+		for (let binding = headOf(target); binding !== null; binding = binding.next) {
+			if (binding.key === key) return binding.subscription
+		}
+		return null
 	}
 
 	/** Whether anything is tracked on `target`. Handy for tests. */
 	has(target: object): boolean {
-		const bindings = bindingsOf(target, false)
-		return bindings != null && bindings.size > 0
+		return headOf(target) !== null
 	}
 
-	#forget(target: object): void {
-		if (target instanceof Node) delete (target as any)[BINDINGS]
-		else fallbackTargets.delete(target)
+	#releaseAfter(binding: Binding, key: PropertyKey): void {
+		let previous = binding
+		let current = binding.next
+		while (current !== null) {
+			if (current.key === key) {
+				current.subscription.unsubscribe()
+				previous.next = current.next
+			} else {
+				previous = current
+			}
+			current = current.next
+		}
 	}
 }
 

@@ -446,3 +446,115 @@ describe("ListReconciler", () => {
     expect(ul.children[0].textContent).toBe("a2")
   })
 })
+
+describe("ListReconciler — rows sharing reactive values", () => {
+  const inflator = new WebInflator
+
+  it("binds every cloned row to a shared state", () => {
+    const className = new State("on")
+    const title = new State("t1")
+    const text = new State("x")
+    const color = new State("red")
+    const list = new StateArray([1, 2, 3].map(() => <li className={className} title={title} style={{ color }}>{text}</li>))
+
+    const ul = inflator.inflate(<ul>{list}</ul>) as HTMLElement
+    document.body.append(ul)
+
+    className.set("off")
+    title.set("t2")
+    text.set("y")
+    color.set("blue")
+
+    for (const row of [...ul.children] as HTMLElement[]) {
+      expect(row.className).toBe("off")
+      expect(row.title).toBe("t2")
+      expect(row.textContent).toBe("y")
+      expect(row.style.color).toBe("blue")
+    }
+  })
+
+  it("binds shared reactive children nested in cloned rows", () => {
+    const label = new State("a")
+    const list = new StateArray([1, 2].map(index => <li><b>{index}</b><span>{label}</span></li>))
+
+    const ul = inflator.inflate(<ul>{list}</ul>) as HTMLElement
+    document.body.append(ul)
+
+    label.set("b")
+    expect([...ul.querySelectorAll("span")].map(span => span.textContent)).toEqual(["b", "b"])
+  })
+
+  it("binds every row when the same descriptor object repeats", () => {
+    const className = new State("on")
+    const item = <li className={className}>dup</li>
+    const list = new StateArray([item, item])
+
+    const ul = inflator.inflate(<ul>{list}</ul>) as HTMLElement
+    document.body.append(ul)
+
+    className.set("off")
+    expect([...ul.children].map(row => row.className)).toEqual(["off", "off"])
+  })
+
+  it("gives cloned rows a shared property-bound primitive", () => {
+    const list = new StateArray([1, 2].map(() => <li {...{ customFlag: 7 }}>x</li>))
+
+    const ul = inflator.inflate(<ul>{list}</ul>) as HTMLElement
+    document.body.append(ul)
+
+    expect([...ul.children].map(row => (row as any).customFlag)).toEqual([7, 7])
+  })
+
+  it("releases a shared state from removed cloned rows", () => {
+    const className = new State("on")
+    const list = new StateArray(Array.from({ length: 40 }, () => <li className={className}>x</li>))
+
+    const ul = inflator.inflate(<ul>{list}</ul>) as HTMLElement
+    document.body.append(ul)
+    className.set("live")
+    const removed = [...ul.children] as HTMLElement[]
+    for (const row of removed) expect(row.className).toBe("live")
+
+    list.set([])
+    className.set("off")
+    for (const row of removed) expect(row.className).toBe("live")
+  })
+})
+
+describe("ListReconciler — reactive class", () => {
+  const inflator = new WebInflator
+
+  // A reconciled list item with a reactive class must patch its class,
+  // not replace or remove the item.
+  it("patches a reactive class without replacing the row", () => {
+    const active = new State(false)
+    const list = new StateArray([<li className={active.to(enabled => enabled ? "row active" : "row")}>row</li>])
+
+    const ul = inflator.inflate(<ul>{list}</ul>) as HTMLElement
+    document.body.replaceChildren(ul)
+    const row = ul.firstElementChild as HTMLElement
+
+    active.set(true)
+
+    expect(ul.children.length).toBe(1)
+    expect(ul.firstElementChild).toBe(row)
+    expect(row.className).toBe("row active")
+  })
+
+  it("patches cloned rows' reactive classes in place", () => {
+    const selected = new State<number[]>([])
+    const list = new StateArray([1, 2, 3].map(id => (
+      <li className={selected.to(values => values.includes(id) ? "row active" : "row")} data-id={id}>{id}</li>
+    )))
+
+    const ul = inflator.inflate(<ul>{list}</ul>) as HTMLElement
+    document.body.replaceChildren(ul)
+    const rows = [...ul.children] as HTMLElement[]
+
+    selected.set([2])
+
+    expect(ul.children.length).toBe(rows.length)
+    for (let index = 0; index < rows.length; index++) expect(ul.children[index]).toBe(rows[index])
+    expect(rows.map(row => row.className)).toEqual(["row", "row active", "row"])
+  })
+})

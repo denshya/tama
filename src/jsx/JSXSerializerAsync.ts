@@ -1,5 +1,6 @@
 import { AsyncFunction, AsyncGeneratorFunction } from "@/BuiltinObjects"
 import WebInflator from "@/Inflator/web/WebInflator"
+import { JSXTemplate } from "@/JSXTemplate"
 import { isAsyncIterable, isIterable, isJSX, isObservableGetter, isPromiseLike } from "@/utils/testers"
 
 import WebJSXSerializer from "./JSXSerializer"
@@ -33,6 +34,9 @@ class WebJSXSerializerAsync {
     if (isJSX(value)) {
       if (typeof value.type === "function") {
         return this.asyncComponentToString(value.type, value.props)
+      }
+      if (value.type instanceof JSXTemplate) {
+        return value.type.serializeAsync(value.props, (props, tag) => WebJSXSerializer.jsxAttributesToString.call(this, props, tag), child => this.asyncToString(child))
       }
       return this.asyncJsxToString(value)
     }

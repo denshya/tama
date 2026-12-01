@@ -11,7 +11,8 @@ export enum ChildrenType {
   ObservableIterable = 6,
 }
 
-function classifyChildren(children: unknown): ChildrenType {
+/** @internal */
+export function classifyChildren(children: unknown): ChildrenType {
   if (children == null) return ChildrenType.None
 
   if (typeof children !== "object" || children === null) {
@@ -26,7 +27,8 @@ function classifyChildren(children: unknown): ChildrenType {
   }
 
   if (Array.isArray(children)) {
-    for (const child of children) {
+    for (let index = 0; index < children.length; index++) {
+      const child = children[index]
       if (child != null && typeof child === "object" && (child as any).subscribe instanceof Function) {
         return ChildrenType.ArrayReactive
       }
@@ -53,9 +55,7 @@ namespace ProtonJSX {
 
   export function Element(type: keyof never | Function | Node, rawProps: Props | null): JSX.Element {
     const props = (rawProps ?? {}) as Record<string, any>
-    const element: JSX.Element = { type, props }
-    element.childrenType = classifyChildren(props.children)
-    return element
+    return { type, props, childrenType: classifyChildren(props.children), $node: undefined } as JSX.Element
   }
   export const FragmentSymbol: unique symbol = Symbol.for("Tama.Fragment")
 }

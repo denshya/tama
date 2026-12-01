@@ -60,6 +60,8 @@ declare global {
       props?: any
       children?: any
       childrenType?: ChildrenType
+      /** @internal Node this element was inflated to (JSX cache). */
+      $node?: Node
     }
 
     // eslint-disable-next-line @typescript-eslint/no-empty-object-type

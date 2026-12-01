@@ -1,24 +1,23 @@
+import { CallbackList } from "@/CallbackList"
 import { Subscriptable, Subscription } from "@/Observable"
 
 export class Life {
   public alive = false
   private controller!: AbortController
 
-  private scopedCleanups = new Set<() => void>()
+  private readonly scopedCleanups: ((() => void) | undefined)[] = []
+  private scopedCleanupCount = 0
 
-  private onEnterSubscribers = new Set<() => void>()
-  private onExitSubscribers = new Set<() => void>()
+  private onEnterSubscribers = new CallbackList<void>()
+  private onExitSubscribers = new CallbackList<void>()
 
   /** @internal */
   public enter(): void {
     if (this.alive) return
-    this.scopedCleanups.clear()
     this.alive = true
     this.controller = new AbortController()
 
-    for (const callback of this.onEnterSubscribers) {
-      callback()
-    }
+    this.onEnterSubscribers.dispatchEmpty()
   }
 
   /** @internal */
@@ -27,17 +26,19 @@ export class Life {
     this.alive = false
     this.controller.abort()
 
-    for (const callback of this.onExitSubscribers) {
-      callback()
-    }
-    for (const cleanup of this.scopedCleanups) {
+    this.onExitSubscribers.dispatchEmpty()
+    const cleanups = this.scopedCleanups
+    const count = this.scopedCleanupCount
+    this.scopedCleanupCount = 0
+    for (let index = 0; index < count; index++) {
+      const cleanup = cleanups[index]!
+      cleanups[index] = undefined
       try {
         cleanup()
       } catch (error) {
         console.error("Error executing a scoped cleanup function:", error)
       }
     }
-    this.scopedCleanups.clear()
   }
   /**
    * Executes a setup function when the lifecycle enters.
@@ -49,7 +50,7 @@ export class Life {
     try {
       const cleanup = setup(this.controller.signal)
       if (typeof cleanup === "function") {
-        this.scopedCleanups.add(cleanup)
+        this.scopedCleanups[this.scopedCleanupCount++] = cleanup
       }
     } catch (error) {
       console.error("Error executing a scoped lifecycle function:", error)
@@ -67,12 +68,8 @@ export class Life {
 
     return {
       subscribe: (callback: () => void): Subscription => {
-        subscribers.add(callback)
-        return {
-          unsubscribe: () => {
-            subscribers.delete(callback)
-          },
-        }
+        const slot = subscribers.add(callback)
+        return { unsubscribe: () => void subscribers.remove(slot) }
       },
     }
   }

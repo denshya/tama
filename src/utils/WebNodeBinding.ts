@@ -22,9 +22,9 @@ function getNativeDescriptor(instance: Node, property: keyof never): PropertyDes
 
 /** @internal */
 namespace WebNodeBinding {
-  export function dualSignalBind<T extends Node>(node: T, key: string, value: unknown, changeEventKey: string, track?: (subscription: { unsubscribe(): void }) => void): void {
+  export function dualSignalBind<T extends Node>(node: T, key: string, value: unknown, changeEventKey: string, track?: (subscription: { unsubscribe(): void }) => void): { unsubscribe(): void } | undefined {
     const accessor = value
-    if (!isObservableGetter(accessor)) return
+    if (!isObservableGetter(accessor)) return undefined
 
     const descriptor = getNativeDescriptor(node, key)
 
@@ -43,6 +43,7 @@ namespace WebNodeBinding {
     }
     const subscription = accessor.subscribe?.(value => descriptor.set!.call(node, accessor.get?.() ?? value))
     if (subscription != null) track?.(subscription)
+    return subscription ?? undefined
   }
 }
 

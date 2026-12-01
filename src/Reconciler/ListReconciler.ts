@@ -1,6 +1,11 @@
 import { Group } from "node-group"
 
-import { collectTracked, subscriptions } from "@/Subscriptions"
+import { OffsetSet } from "@/OffsetSet"
+import { deferRemoval, deferTargets, deferTree, setTreeRelease, skipRemoved } from "@/ReleaseQueue"
+import { firstNodeOf, groupNodes, lastNodeOf } from "@/utils/groupNodes"
+import { beginTracking, endTracking, subscriptions } from "@/Subscriptions"
+
+const NO_RECORDS: ListRecord[] = []
 
 /** Destroyed runs of at least this many records go through one native range removal. */
 const BULK_REMOVE_MIN = 32
@@ -18,7 +23,7 @@ export interface ListRecord {
 	item: unknown
 	descriptor: unknown
 	node: Node | null
-	bound: Set<object> | null
+	bound: OffsetSet<object> | null
 }
 
 /** Inert template of one item shape — a detached snapshot plus the descriptor that produced it. */
@@ -28,7 +33,7 @@ export interface ListArchetype {
 }
 
 /** Per-reconciler store of archetypes keyed by structural shape. */
-export type ListArchetypes = Map<string, ListArchetype>
+export type ListArchetypes = Map<number, ListArchetype>
 
 /** Inflation facade the reconciler drives. Implemented by `WebInflator`. */
 export interface ListInflation {
@@ -38,8 +43,10 @@ export interface ListInflation {
 	 * Same-shape items after the first are produced by cloning the archetype
 	 * registered in `archetypes` and rebinding the differences, falling back to
 	 * full inflation when the shape is not cloneable.
+	 * Writes `node` and `descriptor` into `record`.
+	 * @returns false when the item produces nothing.
 	 */
-	inflateListItem(item: unknown, archetypes: ListArchetypes): { node: Node, descriptor: unknown } | null
+	inflateListItem(item: unknown, archetypes: ListArchetypes, record: ListRecord): boolean
 
 	/**
 	 * Patches `record`'s node in place for a new `item`. Updates
@@ -47,6 +54,9 @@ export interface ListInflation {
 	 * @returns false when the record must be rebuilt instead.
 	 */
 	patchListItem(record: ListRecord, item: unknown): boolean
+
+	/** `deferRelease`: unsubscribe removed records at idle time instead of synchronously (see `ReleaseQueue`). */
+	readonly flags?: { readonly deferRelease?: boolean, readonly deferRemoval?: boolean }
 }
 
 /**
@@ -70,12 +80,14 @@ export class ListReconciler {
 	/** Whether an empty region keeps a placeholder comment (positioned lists only). */
 	readonly #keepPlaceholder: boolean
 
-	#records: ListRecord[] = []
+	#records: ListRecord[] = NO_RECORDS
+	#count = 0
 	/** Cloning templates for item shapes seen in this list. */
 	readonly #archetypes: ListArchetypes = new Map
 	/** Recycled records and bound sets — destroy refills them, create drains them. */
 	readonly #recordPool: ListRecord[] = []
-	readonly #boundPool: Set<object>[] = []
+	readonly #boundPool: OffsetSet<object>[] = []
+	#patchSink: OffsetSet<object> | null = null
 	/** Node right before the list region, anchoring insertions at the region start. */
 	readonly #anchor: ChildNode | null
 	/** Placeholder comment kept while the region is empty and unanchored. */
@@ -83,16 +95,16 @@ export class ListReconciler {
 	/** Node that followed the region when it was last emptied — anchors refills of an emptied region. */
 	#regionEnd: ChildNode | null = null
 
-	constructor(parent: ParentNode, inflation: ListInflation, options?: { placeholder?: boolean }) {
+	constructor(parent: ParentNode, inflation: ListInflation, placeholder: boolean = false) {
 		this.#parent = parent
 		this.#inflation = inflation
-		this.#keepPlaceholder = options?.placeholder === true
+		this.#keepPlaceholder = placeholder
 		this.#anchor = parent.lastChild
 	}
 
 	reconcile(items: readonly unknown[]): void {
 		const records = this.#records
-		const oldCount = records.length
+		const oldCount = this.#count
 		const newCount = items.length
 
 		// Fast path: common prefix and suffix of identical items stay untouched.
@@ -116,36 +128,82 @@ export class ListReconciler {
 			// Remember what followed the region when its tail is destroyed, so a
 			// refill of the emptied region lands between the same neighbors.
 			if (oldEnd === oldCount - 1) {
-				const lastNode = records[oldEnd].node as ChildNode | null
-				this.#regionEnd = lastNode?.nextSibling ?? null
+				const lastNode = records[oldEnd].node
+				this.#regionEnd = lastNode != null ? skipRemoved(lastNodeOf(lastNode).nextSibling) : null
 			}
 
 			// Bulk path: subscriptions are still released per record, but the DOM
 			// region goes in one native removal instead of one `.remove()` per row.
-			if (oldEnd - newEnd < BULK_REMOVE_MIN || this.#destroyRecordsBulk(records, newEnd + 1, oldEnd) === false) {
+			if (oldEnd - newEnd < BULK_REMOVE_MIN || this.#inflation.flags?.deferRemoval === true || this.#destroyRecordsBulk(records, newEnd + 1, oldEnd) === false) {
 				for (let index = newEnd + 1; index <= oldEnd; index++) this.#destroyRecord(records[index])
 			}
-			records.splice(newEnd + 1, oldEnd - newEnd)
+			this.#closeGap(newEnd + 1, oldEnd - newEnd)
 		} else if (oldEnd < newEnd) {
-			let insertCount = 0
-			const created: ListRecord[] = []
-			for (let index = oldEnd + 1; index <= newEnd; index++) {
-				const record = this.#createRecord(items[index])
-				if (record != null) {
-					created.push(record)
-					insertCount++
-				}
-			}
-
-			this.#insertRecords(created, this.#firstNodeAt(records, newEnd + 1))
-			records.splice(oldEnd + 1, 0, ...created)
+			this.#createRecords(items, oldEnd + 1, newEnd)
 		}
 
 		this.#reconcilePlaceholder()
 	}
 
+	get parent(): ParentNode { return this.#parent }
+
+	release(): void {
+		const records = this.#records
+		const count = this.#count
+		this.#count = 0
+		this.#records = NO_RECORDS
+		for (let index = 0; index < count; index++) this.#releaseRecord(records[index])
+	}
+
+	#closeGap(at: number, size: number): void {
+		const records = this.#records
+		const count = this.#count
+		for (let index = at + size; index < count; index++) records[index - size] = records[index]
+		for (let index = count - size; index < count; index++) records[index] = undefined as never
+		this.#count = count - size
+	}
+
+	#openGap(at: number, size: number): ListRecord[] {
+		let records = this.#records
+		const count = this.#count
+		const needed = count + size
+
+		if (records.length < needed) {
+			const grown = new Array<ListRecord>(count === 0 ? needed : Math.max(needed, count * 2))
+			for (let index = 0; index < at; index++) grown[index] = records[index]
+			for (let index = at; index < count; index++) grown[index + size] = records[index]
+			for (let index = needed; index < grown.length; index++) grown[index] = undefined as never
+			for (let index = at; index < at + size; index++) grown[index] = undefined as never
+			records = this.#records = grown
+		} else {
+			for (let index = count - 1; index >= at; index--) records[index + size] = records[index]
+		}
+
+		this.#count = needed
+		return records
+	}
+
+	#createRecords(items: readonly unknown[], from: number, to: number): void {
+		const size = to - from + 1
+		const records = this.#openGap(from, size)
+
+		let write = from
+		for (let index = from; index <= to; index++) {
+			const record = this.#createRecord(items[index])
+			if (record != null) records[write++] = record
+		}
+
+		const end = from + size
+		if (write < end) {
+			for (let index = write; index < end; index++) records[index] = undefined as never
+			this.#closeGap(write, end - write)
+		}
+
+		this.#insertRecords(from, write)
+	}
+
 	#reconcilePlaceholder(): void {
-		if (this.#records.length > 0) {
+		if (this.#count > 0) {
 			if (this.#placeholder != null) {
 				if (this.#placeholder.parentNode != null && this.#placeholder.parentNode !== this.#parent) this.#placeholder.remove()
 				else this.#parent.removeChild(this.#placeholder)
@@ -167,28 +225,48 @@ export class ListReconciler {
 	#createRecord(item: unknown): ListRecord | null {
 		if (item == null) return null
 
-		const { result: inflated, tracked, nestedLiveList } = collectTracked(() => this.#inflation.inflateListItem(item, this.#archetypes))
-		if (inflated == null || inflated.node == null) return null
+		const record = this.#recordPool.pop() ?? { item: undefined, descriptor: undefined, node: null, bound: null }
+		const tracked = this.#adoptBoundSet()
+		const previous = beginTracking(tracked)
+		let inflated = false
+		let nestedLiveList = false
+		try {
+			inflated = this.#inflation.inflateListItem(item, this.#archetypes, record)
+		} finally {
+			nestedLiveList = endTracking(previous)
+		}
+		if (inflated === false || record.node == null) {
+			this.#recycleBoundSet(tracked)
+			record.descriptor = undefined
+			record.node = null
+			this.#recordPool.push(record)
+			return null
+		}
+		if (nestedLiveList) this.#recycleBoundSet(tracked)
 
-		const record = this.#recordPool.pop() ?? {} as ListRecord
 		record.item = item
-		record.descriptor = inflated.descriptor
-		record.node = inflated.node
-		record.bound = nestedLiveList ? null : tracked.size > 0 ? tracked : this.#adoptBoundSet()
+		record.bound = nestedLiveList ? null : tracked
 		return record
 	}
 
 	#patchRecord(record: ListRecord, item: unknown, index: number): void {
-		const { result: patched, tracked, nestedLiveList } = collectTracked(() => this.#inflation.patchListItem(record, item))
+		// Bindings acquired during patch land in the record's own bound set, so destroy releases them too.
+		const sink = record.bound ?? (this.#patchSink ??= new OffsetSet)
+		const previous = beginTracking(sink)
+		let patched = false
+		let nestedLiveList = false
+		try {
+			patched = this.#inflation.patchListItem(record, item)
+		} finally {
+			nestedLiveList = endTracking(previous)
+		}
+		if (sink === this.#patchSink) sink.clear()
+		if (nestedLiveList && record.bound != null) {
+			this.#recycleBoundSet(record.bound)
+			record.bound = null
+		}
 		if (patched) {
 			record.item = item
-			// Bindings acquired only during patch (a node that had none before) must
-			// be released on destroy too.
-			if (record.bound != null && nestedLiveList === false) {
-				for (const target of tracked) record.bound.add(target)
-			} else if (nestedLiveList) {
-				record.bound = null
-			}
 			return
 		}
 
@@ -198,43 +276,70 @@ export class ListReconciler {
 		const reference = record.node as ChildNode | null
 		const created = this.#createRecord(item)
 
-		if (reference != null) this.#insertBeforeRef(created?.node ? [created.node] : [], reference)
-		else if (created?.node != null) this.#insertRecords([created], this.#firstNodeAt(this.#records, index + 1))
-
+		const parent = this.#parent
+		if (this.#inflation.flags?.deferRemoval !== true && created?.node != null && reference != null && reference.parentNode === parent
+			&& created.node instanceof Group === false && reference instanceof Group === false && parent instanceof Group === false) {
+			parent.replaceChild(created.node, reference)
+		} else {
+			if (created?.node != null) {
+				if (reference != null) this.#insertNodeBefore(created.node, reference)
+				else this.#insertNode(created.node, index)
+			}
+			if (record.node != null) this.#detach(record.node)
+		}
 		this.#releaseRecord(record)
-		if (record.node != null) ListReconciler.destroyNode(record.node, this.#parent)
 
 		record.item = item
 		record.descriptor = created?.descriptor
 		record.node = created?.node ?? null
-		if (created?.bound != null && record.bound != null) {
-			record.bound.clear()
-			this.#boundPool.push(record.bound)
+		if (record.bound != null) this.#recycleBoundSet(record.bound)
+		record.bound = created?.bound ?? null
+		if (created != null) {
+			created.item = undefined
+			created.descriptor = undefined
+			created.node = null
+			created.bound = null
+			this.#recordPool.push(created)
 		}
-		record.bound = created?.bound ?? record.bound
 	}
 
 	#destroyRecord(record: ListRecord): void {
+		// Released exactly once: the bound set is complete unless the record holds a dynamic
+		// region (live list, swappable component view), in which case it is null and `#releaseRecord` walks.
+		if (record.node != null) this.#detach(record.node)
 		this.#releaseRecord(record)
-		if (record.node != null) ListReconciler.destroyNode(record.node, this.#parent)
 		this.#recycleRecord(record)
+	}
+
+	#detach(node: Node): void {
+		const parent = this.#parent
+		if (this.#inflation.flags?.deferRemoval === true && node.nodeType === 1 && node.parentNode === parent
+			&& node instanceof Group === false && parent instanceof Group === false) {
+			deferRemoval(node as Element)
+			return
+		}
+		ListReconciler.#remove(node, parent)
 	}
 
 	/** Releases a record's bindings — its bound set when present, the subtree walk otherwise. */
 	#releaseRecord(record: ListRecord): void {
 		const bound = record.bound
+		const deferred = this.#inflation.flags?.deferRelease === true
 		if (bound == null) {
-			if (record.node != null) ListReconciler.#releaseTree(record.node)
+			if (record.node == null) return
+			if (deferred) deferTree(record.node)
+			else ListReconciler.#releaseTree(record.node)
 			return
 		}
-		for (const target of bound) subscriptions.dispose(target)
+		if (deferred) {
+			deferTargets(bound)
+			return
+		}
+		for (let index = 0; index < bound.size; index++) subscriptions.dispose(bound.at(index))
 	}
 
 	#recycleRecord(record: ListRecord): void {
-		if (record.bound != null) {
-			record.bound.clear()
-			this.#boundPool.push(record.bound)
-		}
+		if (record.bound != null) this.#recycleBoundSet(record.bound)
 		record.item = undefined
 		record.descriptor = undefined
 		record.node = null
@@ -242,8 +347,13 @@ export class ListReconciler {
 		this.#recordPool.push(record)
 	}
 
-	#adoptBoundSet(): Set<object> {
-		return this.#boundPool.pop() ?? new Set
+	#adoptBoundSet(): OffsetSet<object> {
+		return this.#boundPool.pop() ?? new OffsetSet
+	}
+
+	#recycleBoundSet(bound: OffsetSet<object>): void {
+		bound.clear()
+		this.#boundPool.push(bound)
 	}
 
 	/**
@@ -256,9 +366,11 @@ export class ListReconciler {
 	#destroyRecordsBulk(records: readonly ListRecord[], from: number, to: number): boolean {
 		if (this.#parent instanceof Group) return false
 
-		const first = records[from].node
-		const last = records[to].node
-		if (first == null || last == null) return false
+		if (records[from].node == null || records[to].node == null) return false
+		// Component handles are groups that are not in the DOM themselves — span the nodes they show.
+		const first = firstNodeOf(records[from].node!)
+		const last = lastNodeOf(records[to].node!)
+		if (first.parentNode !== this.#parent || last.parentNode !== this.#parent) return false
 
 		for (let index = from; index <= to; index++) {
 			const record = records[index]
@@ -289,8 +401,20 @@ export class ListReconciler {
 		ListReconciler.#remove(node, owner)
 	}
 
+	static {
+		setTreeRelease(node => ListReconciler.#releaseTree(node))
+	}
+
 	static #releaseTree(node: Node): void {
 		subscriptions.dispose(node)
+
+		// A connected group's nodes live in the outer parent: walking its `firstChild.nextSibling`
+		// chain would run into the following siblings (every later row — quadratic list teardown).
+		if (node instanceof Group) {
+			const nodes = groupNodes(node)
+			for (let index = 0; index < nodes.length; index++) ListReconciler.#releaseTree(nodes[index])
+			return
+		}
 
 		let child = node.firstChild
 		while (child != null) {
@@ -304,69 +428,121 @@ export class ListReconciler {
 		// Group children are virtual (free-standing) until the group connects; afterwards
 		// they live in the DOM while the group still tracks them — clean up both.
 		if (owner instanceof Group && owner.contains(node)) owner.removeChild(node)
-		if (node.parentNode != null) {
-			;(node as ChildNode).remove()
+		// A connected group has left the DOM itself; only it knows the nodes it currently shows.
+		if (node instanceof Group) {
+			node.remove()
+			// Not yet connected: the group element itself still sits in its parent.
+			if (node.parentNode != null) Element.prototype.remove.call(node)
+			return
 		}
+		if (node.parentNode != null) (node as ChildNode).remove()
 	}
 
-	#insertRecords(records: readonly ListRecord[], before: ChildNode | null): void {
-		if (records.length === 0) return
+	#insertRecords(from: number, to: number): void {
+		if (from === to) return
 
-		const nodes: Node[] = []
-		for (const record of records) if (record.node != null) nodes.push(record.node)
+		const records = this.#records
+		const parent = this.#parent
+		const reference = this.#referenceAt(from, to)
 
-		if (before != null) {
-			this.#insertBeforeRef(nodes, before)
+		if (reference == null) {
+			if (parent instanceof Group) {
+				for (let index = from; index < to; index++) parent.append(records[index].node!)
+				return
+			}
+		} else if (firstNodeOf(reference).parentNode !== parent) {
+			for (let index = from; index < to; index++) parent.insertBefore(records[index].node!, reference)
 			return
 		}
 
-		// No following record — insert at the region end, after its last node
-		// (or after the pre-region anchor when the region is empty).
-		this.#insertAfter(this.#lastNodeOfRegion() ?? this.#anchor, nodes)
-	}
-
-	/**
-	 * Inserts `nodes` right before `ref`. Real parents take the direct DOM path;
-	 * virtual `Group` children are free-standing, so they go through the group's
-	 * own child-aware `insertBefore`.
-	 */
-	#insertBeforeRef(nodes: Node[], ref: ChildNode): void {
-		if (ref.parentNode === this.#parent) {
-			ref.before(...nodes)
-			return
-		}
-		for (const node of nodes) this.#parent.insertBefore(node, ref)
-	}
-
-	/** Inserts `nodes` right after `after`, or at the region's recorded end / start of the parent when null. */
-	#insertAfter(after: ChildNode | null, nodes: Node[]): void {
-		if (after == null && this.#regionEnd != null && this.#regionEnd.parentNode === this.#parent) {
-			this.#insertBeforeRef(nodes, this.#regionEnd)
+		const at = reference == null ? null : firstNodeOf(reference)
+		if (to - from === 1 && records[from].node instanceof Group === false) {
+			parent.insertBefore(records[from].node!, at)
 			return
 		}
 
-		const ref = after != null ? after.nextSibling : this.#parent.firstChild
-		if (ref != null) {
-			this.#insertBeforeRef(nodes, ref as ChildNode)
-			return
-		}
-		// Nothing follows — appending extends the parent's content in order.
-		this.#parent.append(...nodes)
+		const fragment = ListReconciler.#fragment ??= document.createDocumentFragment()
+		for (let index = from; index < to; index++) appendFlattened(fragment, records[index].node!)
+		parent.insertBefore(fragment, at)
 	}
 
-	#firstNodeAt(records: readonly ListRecord[], from: number): ChildNode | null {
-		for (let index = from; index < records.length; index++) {
+	#insertNode(node: Node, index: number): void {
+		const parent = this.#parent
+		const reference = this.#referenceAt(index, index + 1)
+
+		if (reference == null) {
+			if (parent instanceof Group) parent.append(node)
+			else this.#insertFlattened(node, null)
+			return
+		}
+		this.#insertNodeBefore(node, reference)
+	}
+
+	#insertNodeBefore(node: Node, reference: ChildNode): void {
+		const at = firstNodeOf(reference)
+		if (at.parentNode !== this.#parent) {
+			this.#parent.insertBefore(node, reference)
+			return
+		}
+		this.#insertFlattened(node, at)
+	}
+
+	#insertFlattened(node: Node, before: ChildNode | null): void {
+		if (node instanceof Group === false) {
+			this.#parent.insertBefore(node, before)
+			return
+		}
+		const fragment = ListReconciler.#fragment ??= document.createDocumentFragment()
+		appendFlattened(fragment, node)
+		this.#parent.insertBefore(fragment, before)
+	}
+
+	#referenceAt(from: number, to: number): ChildNode | null {
+		const before = this.#firstNodeAt(to)
+		if (before != null) return before
+
+		const after = this.#lastNodeBefore(from)
+		if (after == null) {
+			if (this.#regionEnd != null && this.#regionEnd.parentNode === this.#parent) return this.#regionEnd
+			return skipRemoved(this.#parent.firstChild)
+		}
+		return skipRemoved(lastNodeOf(after).nextSibling)
+	}
+
+	#firstNodeAt(from: number): ChildNode | null {
+		const records = this.#records
+		for (let index = from; index < this.#count; index++) {
 			const node = records[index].node
 			if (node != null) return node as ChildNode
 		}
 		return null
 	}
 
-	#lastNodeOfRegion(): ChildNode | null {
-		for (let index = this.#records.length - 1; index >= 0; index--) {
-			const node = this.#records[index].node
+	#lastNodeBefore(index: number): ChildNode | null {
+		const records = this.#records
+		for (let cursor = index - 1; cursor >= 0; cursor--) {
+			const node = records[cursor].node
 			if (node != null) return node as ChildNode
 		}
 		return this.#anchor
 	}
+
+	static #fragment: DocumentFragment | null = null
+}
+
+function appendFlattened(fragment: DocumentFragment, node: Node): void {
+	if (node instanceof Group) {
+		const nodes = groupNodes(node)
+		const count = nodes.length
+		if (count > 0) {
+			if (count === 1) {
+				appendFlattened(fragment, nodes[0])
+				return
+			}
+			const snapshot = Array.prototype.slice.call(nodes) as Node[]
+			for (let index = 0; index < count; index++) appendFlattened(fragment, snapshot[index])
+			return
+		}
+	}
+	fragment.appendChild(node)
 }

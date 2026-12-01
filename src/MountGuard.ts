@@ -3,8 +3,10 @@ import { onDemandRef, truthyNonNull } from "./Inflator/web/helpers"
 
 /** @internal */
 export class MountGuard {
-  private readonly properties = new Set<object>()
-  private readonly guards = new Set<object>()
+  private readonly properties: object[] = []
+  private validCount = 0
+  /** @internal */
+  public immediate = false
   public readonly placeholder: { current: Comment } = onDemandRef(() => document.createComment(this.constructor.name))
 
   constructor(private readonly element: ChildNode) { }
@@ -20,18 +22,20 @@ export class MountGuard {
   }
 
   for(property: { valid: Function, subscribe: Function, get?: Function }): void {
-    if (this.properties.has(property)) return
-    this.properties.add(property)
+    if (this.properties.includes(property)) return
+    this.properties.push(property)
+
+    let valid = property.valid(property.get?.() ?? property.valueOf()) ? true : false
+    if (valid) this.validCount++
 
     property.subscribe((value: any) => {
-      const valid = property.valid?.(value)
-      if (valid) {
-        this.guards.add(property)
-      } else {
-        this.guards.delete(property)
+      const next = property.valid?.(value) ? true : false
+      if (next !== valid) {
+        valid = next
+        this.validCount += next ? 1 : -1
       }
 
-      this.toggleMount(this.guards.size >= this.properties.size)
+      this.toggleMount(this.validCount >= this.properties.length)
     })
   }
 
