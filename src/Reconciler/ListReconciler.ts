@@ -99,6 +99,10 @@ export class ListReconciler {
 		this.#parent = parent
 		this.#inflation = inflation
 		this.#keepPlaceholder = placeholder
+		// A connected group has no DOM position of its own — only its nodes do. An anchor comment keeps
+		// the group from ever becoming empty (initially, emptied, or mid-reconcile), the same way
+		// `InsertionGroup.replaceChildren()` keeps a placeholder.
+		if (parent instanceof Group) parent.appendChild(document.createComment("list"))
 		this.#anchor = parent.lastChild
 	}
 
