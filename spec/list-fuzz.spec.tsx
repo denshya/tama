@@ -255,6 +255,70 @@ describe("List reconciliation (focused cases)", () => {
     expect(html(ul)).toBe("<li>ba</li>")
   })
 
+  describe("rows with several live lists", () => {
+    function setup(row: (a: unknown, b: unknown, c: unknown, label: string) => unknown) {
+      const lists = [new StateArray<unknown>(["a1"]), new StateArray<unknown>(["b1", "b2"]), new StateArray<unknown>([])]
+      const rows = new StateArray<unknown>([row(lists[0], lists[1], lists[2], "x")])
+      const ul = new WebInflator().inflate(<ul>{rows}</ul>) as HTMLElement
+      document.body.replaceChildren(ul)
+      return { lists, rows, ul }
+    }
+
+    it("adjacent lists keep their order through updates, emptying and refilling", () => {
+      const { lists: [a, b, c], ul } = setup((a, b, c) => <li>{a}{b}{c}</li>)
+      expect(html(ul)).toBe("<li>a1b1b2</li>")
+
+      c.set(["c1"]); expect(html(ul)).toBe("<li>a1b1b2c1</li>")
+      b.set([]); expect(html(ul)).toBe("<li>a1c1</li>")
+      a.set([]); expect(html(ul)).toBe("<li>c1</li>")
+      b.set(["B"]); expect(html(ul)).toBe("<li>Bc1</li>")
+      a.set(["A1", "A2"]); expect(html(ul)).toBe("<li>A1A2Bc1</li>")
+      c.set([]); b.set([]); a.set([]); expect(html(ul)).toBe("<li></li>")
+      c.set(["C"]); a.set(["A"]); b.set(["B"]); expect(html(ul)).toBe("<li>ABC</li>")
+    })
+
+    it("lists with elements in between keep the elements in place", () => {
+      const { lists: [a, b, c], ul } = setup((a, b, c, label) => <li><i>{label}</i>{a}<hr />{b}<b>mid</b>{c}<s>end</s></li>)
+      expect(html(ul)).toBe("<li><i>x</i>a1<hr>b1b2<b>mid</b><s>end</s></li>")
+
+      c.set(["c1", "c2"]); expect(html(ul)).toBe("<li><i>x</i>a1<hr>b1b2<b>mid</b>c1c2<s>end</s></li>")
+      b.set([]); expect(html(ul)).toBe("<li><i>x</i>a1<hr><b>mid</b>c1c2<s>end</s></li>")
+      a.set([<u>A</u>]); expect(html(ul)).toBe("<li><i>x</i><u>A</u><hr><b>mid</b>c1c2<s>end</s></li>")
+      b.set(["B1"]); expect(html(ul)).toBe("<li><i>x</i><u>A</u><hr>B1<b>mid</b>c1c2<s>end</s></li>")
+    })
+
+    it("a patched row with the same lists keeps rendering and following them", () => {
+      const { lists: [a, b, c], rows, ul } = setup((a, b, c, label) => <li><i>{label}</i>{a}<hr />{b}{c}</li>)
+      rows.set([<li><i>y</i>{a}<hr />{b}{c}</li>])
+      expect(html(ul)).toBe("<li><i>y</i>a1<hr>b1b2</li>")
+
+      a.set(["A"]); b.set([]); c.set(["C"])
+      expect(html(ul)).toBe("<li><i>y</i>A<hr>C</li>")
+    })
+
+    it("a patched row with new lists follows them and lets go of the old ones", () => {
+      const { lists: [a, b, c], rows, ul } = setup((a, b, c) => <li>{a}<hr />{b}{c}</li>)
+      const [d, e, f] = [new StateArray<unknown>(["d"]), new StateArray<unknown>([]), new StateArray<unknown>(["f1", "f2"])]
+      rows.set([<li>{d}<hr />{e}{f}</li>])
+      expect(html(ul)).toBe("<li>d<hr>f1f2</li>")
+
+      a.set(["stale"]); b.set(["stale"]); c.set(["stale"])
+      e.set(["E"])
+      expect(html(ul)).toBe("<li>d<hr>Ef1f2</li>")
+    })
+
+    it("sibling rows stay in order while their lists change", () => {
+      const lists = [new StateArray<unknown>(["1"]), new StateArray<unknown>(["2"])]
+      const rows = new StateArray<unknown>(lists.map((list, index) => <li>{list}<b>{index}</b>{new StateArray<unknown>(["z"])}</li>))
+      const ul = new WebInflator().inflate(<ul>{rows}</ul>) as HTMLElement
+      document.body.replaceChildren(ul)
+
+      lists[0].set([])
+      lists[1].set(["2a", "2b"])
+      expect(html(ul)).toBe("<li><b>0</b>z</li><li>2a2b<b>1</b>z</li>")
+    })
+  })
+
   it("removes a long tail in one go and keeps the rest bound", () => {
     const labels = Array.from({ length: 50 }, (_, index) => new State(String(index)))
     const list = new StateArray<unknown>(labels.map(label => <li>{label}</li>))
