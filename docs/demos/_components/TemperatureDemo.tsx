@@ -10,17 +10,11 @@ export function TemperatureDemo() {
   const fahrenheit = new State("32")
   const error = new State("")
 
-  // The docs build uses a Tama version whose two-way input binding re-enters
-  // the state. One-way views plus explicit handlers avoid that loop.
-  const celsiusInput = celsius.readonly
-  const fahrenheitInput = fahrenheit.readonly
-
   const summary = State.f`${celsius.to(tempFormat)} °C = ${fahrenheit.to(tempFormat)} °F`
 
   const updateFromCelsius = (event: Event) => {
     const text = (event.target as HTMLInputElement).value
-    celsius.set(text)
-
+    // The value binding already wrote celsius; convert into fahrenheit.
     if (text.trim() === "") {
       fahrenheit.set("")
       error.set("")
@@ -34,13 +28,12 @@ export function TemperatureDemo() {
     }
 
     error.set("")
-    fahrenheit.set(String(round(toFahrenheit(value))))
+    fahrenheit.set(toFahrenheit(value).toFixed(2))
   }
 
   const updateFromFahrenheit = (event: Event) => {
     const text = (event.target as HTMLInputElement).value
-    fahrenheit.set(text)
-
+    // The value binding already wrote fahrenheit; convert into celsius.
     if (text.trim() === "") {
       celsius.set("")
       error.set("")
@@ -54,19 +47,19 @@ export function TemperatureDemo() {
     }
 
     error.set("")
-    celsius.set(String(round(toCelsius(value))))
+    celsius.set(toCelsius(value).toFixed(2))
   }
 
   return (
     <div className="demo-temperature">
       <label className="demo-field">
         <span>Celsius</span>
-        <input value={celsiusInput} inputMode="decimal" ariaLabel="Celsius" on={{ input: updateFromCelsius }} />
+        <input value={celsius} inputMode="decimal" ariaLabel="Celsius" on={{ input: updateFromCelsius }} />
       </label>
 
       <label className="demo-field">
         <span>Fahrenheit</span>
-        <input value={fahrenheitInput} inputMode="decimal" ariaLabel="Fahrenheit" on={{ input: updateFromFahrenheit }} />
+        <input value={fahrenheit} inputMode="decimal" ariaLabel="Fahrenheit" on={{ input: updateFromFahrenheit }} />
       </label>
 
       <p className="demo-temperature__summary">{summary}</p>

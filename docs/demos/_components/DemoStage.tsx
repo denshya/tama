@@ -10,26 +10,22 @@ interface DemoStageProps {
   render: () => unknown
 }
 
-const stageStyle = {
-  padding: "1.5rem",
-  background: "var(--bg)",
-}
+const fallback = () => (
+  <p className="demo__fallback">This demo runs in the browser. Enable JavaScript to try it.</p>
+)
 
 /**
  * Mounts a live demo in the browser.
  *
- * documaru serializes pages on the server by calling component factories
- * without a component instance. The `this == null` branch is the SSR branch:
- * it must not touch `this`, `props.render`, or the DOM.
+ * A serializer may call the factory without a component instance, so the
+ * null branch must not touch `this`, `props.render` or the DOM. When an
+ * instance is present, the stage serializes its fallback and mounts the demo
+ * after the page is inflated.
  */
 export function DemoStage(this: Tama.Component, props: DemoStageProps) {
   const component = this as Tama.Component | undefined
   if (component == null) {
-    return (
-      <div className="demo__stage" style={stageStyle}>
-        <p className="demo__fallback">This demo runs in the browser. Enable JavaScript to try it.</p>
-      </div>
-    )
+    return <div className="demo__stage">{fallback()}</div>
   }
 
   const mount = (node: HTMLDivElement | null) => {
@@ -45,5 +41,5 @@ export function DemoStage(this: Tama.Component, props: DemoStageProps) {
     })
   }
 
-  return <div className="demo__stage" style={stageStyle} ref={mount} />
+  return <div className="demo__stage" ref={mount}>{fallback()}</div>
 }

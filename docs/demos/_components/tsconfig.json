@@ -11,7 +11,7 @@
     "allowImportingTsExtensions": true
   },
   "include": [
-    "demos/**/*.ts",
-    "demos/**/*.tsx"
+    "*.ts",
+    "*.tsx"
   ]
 }

@@ -1,3 +1,32 @@
+/*
+ * Demo chrome and widget styles. The SSG inlines this page-level stylesheet
+ * per route, so the static output is styled before the page JavaScript runs.
+ */
+
+.demo {
+  margin: 1.5rem 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+  background: var(--bg-soft);
+}
+
+.demo__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.5rem 0.875rem;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.8125rem;
+  color: var(--fg-mute);
+}
+
+.demo__title {
+  font-weight: 600;
+  color: var(--fg);
+}
+
 .demo__stage {
   padding: 1.5rem;
   background: var(--bg);

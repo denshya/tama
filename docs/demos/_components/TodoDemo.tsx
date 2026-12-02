@@ -21,7 +21,6 @@ export function TodoDemo() {
   const filter = new State<Filter>("all")
   const remaining = new State(1)
   const completed = new State(1)
-  const draftInput = draft.readonly
 
   const recount = () => {
     const items = todos.get()
@@ -63,7 +62,7 @@ export function TodoDemo() {
   return (
     <div className={filter.to(value => `demo-todo demo-todo--${value}`)}>
       <form className="demo-todo__new" on={{ submit: add }}>
-        <input value={draftInput} placeholder="What needs doing?" ariaLabel="New todo" on={{ input: event => draft.set((event.target as HTMLInputElement).value) }} />
+        <input value={draft} placeholder="What needs doing?" ariaLabel="New todo" />
         <button type="submit">Add</button>
       </form>
 

@@ -16,6 +16,7 @@ The demo is a compact case study in explicit data flow without effects.
 ## What this demo shows
 
 - Two writable `State<string>` values, one per field.
+- The two-way `value` binding writes the field state; the handler writes only the other field.
 - Validation happens in the event handler, not in a render pass.
 - The other field is updated only after the input parses as a number.
 - `summary` is a `State.f` template over both fields, so it updates automatically.
@@ -28,7 +29,7 @@ The demo is a compact case study in explicit data flow without effects.
 
 ## How it works
 
-1. Each input is bound with `value={state.readonly}`. The binding is one-way; the input handler writes the state.
+1. Each input is bound with `value={state}`. The two-way binding writes the field state; the input handler reads the text and converts it into the other field.
 2. The `input` handler reads `event.target.value` and validates it.
 3. A valid number is converted and written into the other state.
 4. An invalid number leaves the other state untouched and writes an error.
@@ -36,94 +37,21 @@ The demo is a compact case study in explicit data flow without effects.
 
 ## Code
 
-```tsx title="TemperatureDemo.tsx"
-import { State } from "@denshya/reactive"
-
-const round = (value: number) => Math.round(value * 100) / 100
-const toFahrenheit = (celsius: number) => celsius * 9 / 5 + 32
-const toCelsius = (fahrenheit: number) => (fahrenheit - 32) * 5 / 9
-const tempFormat = (value: string) => value.trim() || "?"
-
-export function TemperatureDemo() {
-  const celsius = new State("0")
-  const fahrenheit = new State("32")
-  const error = new State("")
-
-  // The docs build uses a Tama version whose two-way input binding re-enters
-  // the state. One-way views plus explicit handlers avoid that loop.
-  const celsiusInput = celsius.readonly
-  const fahrenheitInput = fahrenheit.readonly
-
-  const summary = State.f`${celsius.to(tempFormat)} °C = ${fahrenheit.to(tempFormat)} °F`
-
-  const updateFromCelsius = (event: Event) => {
-    const text = (event.target as HTMLInputElement).value
-    celsius.set(text)
-
-    if (text.trim() === "") {
-      fahrenheit.set("")
-      error.set("")
-      return
-    }
-
-    const value = Number(text)
-    if (!Number.isFinite(value)) {
-      error.set("Celsius must be a number")
-      return
-    }
-
-    error.set("")
-    fahrenheit.set(String(round(toFahrenheit(value))))
-  }
-
-  const updateFromFahrenheit = (event: Event) => {
-    const text = (event.target as HTMLInputElement).value
-    fahrenheit.set(text)
-
-    if (text.trim() === "") {
-      celsius.set("")
-      error.set("")
-      return
-    }
-
-    const value = Number(text)
-    if (!Number.isFinite(value)) {
-      error.set("Fahrenheit must be a number")
-      return
-    }
-
-    error.set("")
-    celsius.set(String(round(toCelsius(value))))
-  }
-
-  return (
-    <div className="demo-temperature">
-      <label className="demo-field">
-        <span>Celsius</span>
-        <input value={celsiusInput} inputMode="decimal" ariaLabel="Celsius" on={{ input: updateFromCelsius }} />
-      </label>
-
-      <label className="demo-field">
-        <span>Fahrenheit</span>
-        <input value={fahrenheitInput} inputMode="decimal" ariaLabel="Fahrenheit" on={{ input: updateFromFahrenheit }} />
-      </label>
-
-      <p className="demo-temperature__summary">{summary}</p>
-      <p className="demo-temperature__error" role="alert">{error}</p>
-    </div>
-  )
-}
+```tsx title="TemperatureDemo.tsx" source="./_components/TemperatureDemo.tsx"
 ```
 
 ## Breakdown
 
-### One-way binding, explicit writes
+### Two-way inputs, explicit conversion
 
-`value={celsius.readonly}` writes the state into the input and re-writes it whenever the state changes. It does not attach a two-way write-back listener. The input handler is the only writer. That keeps the conversion path explicit and avoids a write-back loop between the two fields.
+`value={celsius}` writes the state into the input and writes the input back into the state. The handler does not call `celsius.set(...)`; it only converts and writes the other field.
 
-The writable `celsius` and `fahrenheit` states remain the model. `readonly` is a view of a state, not a copy.
+> [!NOTE]
+> `value={fahrenheit.readonly}` is also valid. The Fahrenheit binding becomes one-way, so `fahrenheit` must be written explicitly: `updateFromCelsius` already sets it from the conversion, and `updateFromFahrenheit` must set it from its own text before converting into `celsius`. In the two-way form, the binding does the field write and the handlers only write the other side.
 
-In a Tama build with the fixed two-way binding, this becomes `value={celsius}` and the handler sets only the other field. The docs build pins the older binding, so the demo uses the compatible form.
+That split keeps the rules visible. The binding owns the field text; the handler owns the temperature rule. Because each handler writes only the other field, the two inputs cannot feed each other.
+
+The writable `celsius` and `fahrenheit` states remain the model. The binding is the adapter, not a second copy of the data.
 
 ### `event.target`, not `event.currentTarget`
 
