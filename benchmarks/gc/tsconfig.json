@@ -11,6 +11,7 @@
     "paths": {
       "@/*": ["../../src/*"],
       "@denshya/tama": ["../../src/index.ts"],
+      "@denshya/tama/internal": ["../../src/internal.ts"],
       "@denshya/tama/jsx-runtime": ["../../jsx/virtual/jsx-runtime.d.ts"],
       "optimization/probe": ["../../../optimization/src/probe/index.ts"],
       "optimization/probe/client": ["../../../optimization/src/probe/client.ts"]

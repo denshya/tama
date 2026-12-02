@@ -1,5 +1,6 @@
 import { State, StateArray, StateReconciler } from "@denshya/reactive"
-import { flushReleases, WebInflator } from "@denshya/tama"
+import { WebInflator } from "@denshya/tama"
+import * as Internals from "@denshya/tama/internal"
 import { ready, scenario } from "optimization/probe/client"
 
 interface Card {
@@ -182,7 +183,7 @@ scenario("board.inflate", {
 scenario(DEFER ? "board.navigate.deferred" : "board.navigate", {
   prepare() { app.go(0) },
   run: index => { app.go((index + 1) % app.boards.length) },
-  release: flushReleases,
+  release: Internals.flushReleases,
 })
 
 ready()

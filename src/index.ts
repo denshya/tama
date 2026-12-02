@@ -4,9 +4,6 @@ export { default as Tama } from "./Proton/Proton"
 
 export { Ref } from "./Ref"
 
-export { flushReleases } from "./ReleaseQueue"
-
-
 
 export { ProtonSwitchWebInflator } from "./Proton/ProtonSwitch"
 

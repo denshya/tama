@@ -7,7 +7,7 @@ const here = import.meta.dir
 const root = resolve(here, "../..")
 const out = resolve(here, "out")
 
-const EXTERNAL = ["@denshya/tama", "@denshya/tama/jsx-runtime", "@denshya/tama/jsx-dev-runtime", "@denshya/reactive", "node-group", "optimization/probe/client"]
+const EXTERNAL = ["@denshya/tama", "@denshya/tama/internal", "@denshya/tama/jsx-runtime", "@denshya/tama/jsx-dev-runtime", "@denshya/reactive", "node-group", "optimization/probe/client"]
 
 const OWNERS: Owner[] = [
   { name: "tama", match: "/tama.js" },
@@ -54,6 +54,7 @@ async function site(entry: string, baseline = false): Promise<Record<string, str
   const importmap = `<script type="importmap">${JSON.stringify({
     imports: {
       "@denshya/tama": "/tama.js",
+      "@denshya/tama/internal": "/tama.js",
       "@denshya/tama/jsx-runtime": "/tama.js",
       "@denshya/tama/jsx-dev-runtime": "/tama.js",
       "@denshya/reactive": "/reactive.js",
