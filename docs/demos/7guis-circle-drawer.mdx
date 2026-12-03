@@ -1,0 +1,70 @@
+---
+title: Circle Drawer
+sidebar_label: Circle Drawer
+sidebar_position: 23
+description: A canvas editor with hit-testing, a selected circle and bounded undo history.
+---
+
+import { DemoPanel } from "./_components/DemoPanel"
+import { CircleDrawerDemo } from "./_components/CircleDrawerDemo"
+
+# Circle Drawer
+
+Circle Drawer is a 7GUIs task about undo, redo and custom drawing. The demo keeps circles as plain objects, snapshots the array for history and redraws from a subscription.
+
+## What this demo shows
+
+- A canvas ref stores the element and calls the first draw.
+- Two subscriptions redraw on circle and selection changes.
+- Pointer coordinates scale by `canvas.width / rect.width`.
+- Hit-testing starts at the topmost circle.
+- History is a `State<Circle[][]>` with a 40-entry cap.
+- Diameter edits commit one snapshot on `change`.
+
+## Live demo
+
+<DemoPanel title="Circle Drawer" render={() => <CircleDrawerDemo />} />
+
+## How it works
+
+1. `circles` and `selected` hold the model.
+2. `redraw` clears the canvas and draws every circle.
+3. A click hit-tests from the end of the array.
+4. A miss records history and appends a circle.
+5. A hit selects the index and enables the diameter controls.
+6. Undo and redo move snapshots between two stacks.
+
+## Code
+
+```tsx title="CircleDrawerDemo.tsx" source="./_components/CircleDrawerDemo.tsx"
+```
+
+## Breakdown
+
+### Ref plus subscription
+
+The canvas ref gets the element and draws the current model. After that, two subscriptions redraw when `circles` or `selected` changes. The component body runs once, so the subscriptions are the only path from state to pixels. The demo adds both to `this.disposal`.
+
+### History is a stack of plain arrays
+
+`record` clones the array of plain circle objects for each entry. Add and diameter commit call `record`. Undo moves the current array to the redo stack and restores the last past entry. The cap uses `slice(-HISTORY_LIMIT)`.
+
+### Coordinates are in backing pixels
+
+The canvas has a fixed backing size and a fluid CSS width. The handler scales a click by `canvas.width / rect.width` and `canvas.height / rect.height`. The model stores backing pixels, so the same circle stays under the pointer at any screen size.
+
+## Try it
+
+- Add five circles.
+- Adjust one diameter and undo.
+- Redo after an undo.
+- Change `HISTORY_LIMIT` to 5.
+- Add a fill color per circle.
+- Drag a circle instead of clicking it.
+
+## Related
+
+- [Counter](./counter.mdx)
+- [Component API](../../learn/unwinding/component-api.md)
+- [Reactivity](../../learn/unwinding/reactivity.md)
+- [7GUIs: Circle Drawer](https://eugenkiss.github.io/7guis/tasks#circle)

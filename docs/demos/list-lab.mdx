@@ -1,0 +1,73 @@
+---
+title: List Lab
+sidebar_label: List Lab
+sidebar_position: 13
+description: A probe for positional list reconciliation, stable row identity and nullish slots.
+---
+
+import { DemoPanel } from "./_components/DemoPanel"
+import { ListLabDemo } from "./_components/ListLabDemo"
+
+# List Lab
+
+List updates in Tama follow array order. A reconciler can cache views by item identity, but it does not move DOM nodes.
+This demo reorders rows and lets you watch focus, values and the operation log.
+
+## What this demo shows
+
+- `StateArray<Row | null>` holds the list.
+- Each `Row` has a stable `id` and a `State<string>` label.
+- `StateReconciler.IDENTITY` caches row views by object identity.
+- Reverse and swap build a new array and call `rows.set([...])`.
+- A nullish item renders as an explicit "Empty slot" row.
+- An operation log records each list mutation.
+
+## Live demo
+
+<DemoPanel title="List Lab" render={() => <ListLabDemo />} />
+
+## How it works
+
+1. `createSeed` builds four `Row` objects. Each row owns one `State<string>` label.
+2. The demo assigns `rows.reconciler = StateReconciler.IDENTITY`.
+3. `rows.map` renders one row per item. Nullish items take the empty slot branch.
+4. Each input binds `value={row.label}`, so edits live in the row object.
+5. Reverse and swap copy the array first, change the copy and call `rows.set(next)`.
+6. The log is a second `StateArray<string>` with the latest entries first.
+
+## Code
+
+```tsx title="ListLabDemo.tsx" source="./_components/ListLabDemo.tsx"
+```
+
+## Breakdown
+
+### Identity is not position
+
+`StateReconciler.IDENTITY` lets `map` reuse the view of a row object across updates. The list still renders in array order and patches positions. A moved row keeps its model state, but its DOM node may be rebuilt at the new position.
+
+### Reorders build new arrays
+
+`StateArray` has no `reverse`, `sort` or `move`. Copy the array, change the copy and call `.set(next)`. The new array also keeps the previous one intact while the reconciler matches identities.
+
+### Focus does not follow the row
+
+A text input owns focus, selection and caret position. When a reorder patches a different row into that position, the input may be rebuilt. Focus the second row and press Ctrl+Enter (Command+Enter on macOS) while the caret is visible. The list reverses and the input may lose focus. Keep focus-sensitive widgets out of reordered lists or restore focus in a handler.
+
+### Nullish slots are explicit
+
+The array type includes `null`, and the row branch renders an "Empty slot" label. The button adds one empty slot and disables while one exists, so the identity cache never has to map two equal primitives to two positions.
+
+## Try it
+
+- Type into the second row, then press Ctrl+Enter (Command+Enter on macOS) and watch the caret.
+- Press Swap ends and compare which rows rebuild.
+- Clear the list, then Refill and compare the visible row ids.
+- Remove `StateReconciler.IDENTITY` and repeat the same operations.
+- Add a "move up" button that builds a new array with one item moved.
+
+## Related
+
+- [Todo](./todo.mdx)
+- [List Rendering](../../learn/guides/list-rendering.md)
+- [Performance](../../learn/guides/performance.md)

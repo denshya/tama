@@ -1,0 +1,69 @@
+---
+title: Subscriber Error Lab
+sidebar_label: Subscriber Error Lab
+sidebar_position: 72
+description: A throwing subscriber runs next to a safe subscriber on one State and the log shows the real order.
+---
+
+import { DemoPanel } from "./_components/DemoPanel"
+import { SubscriberErrorLabDemo } from "./_components/SubscriberErrorLabDemo"
+
+# Subscriber Error Lab
+
+A `State` update calls every subscriber in insertion order. One bad subscriber can make the setter call throw, but it does not stop the callbacks that follow.
+This demo records the run order and labels the result as a probe, not as isolation.
+
+## What this demo shows
+
+- A `State<number>` has two subscribers. The first one throws, the second one writes a visible value.
+- `CallbackList.dispatch` runs every subscriber, collects errors and rethrows one error or an `AggregateError`.
+- The click handler catches the rethrow, so the page tree stays clean.
+- The log records which subscribers ran on each update.
+- Detach removes the throwing subscription. The next update completes without an error.
+- The safe subscriber already ran in the failing dispatch. The page states that fact.
+
+## Live demo
+
+<DemoPanel title="Subscriber Error Lab" render={() => <SubscriberErrorLabDemo />} />
+
+## How it works
+
+1. `value` is the source state.
+2. `throwing` subscribes first and pushes its name to the run list before it throws.
+3. `safe` subscribes second and writes `safeValue`.
+4. The handler wraps `value.set` in try/catch. It records the caught message and the run order.
+5. Detach calls `throwing.unsubscribe()` and clears the error.
+6. The demo registers both subscriptions with `this.disposal`.
+
+## Code
+
+```tsx title="SubscriberErrorLabDemo.tsx" source="./_components/SubscriberErrorLabDemo.tsx"
+```
+
+## Breakdown
+
+### The dispatch does not stop
+
+`CallbackList` catches each callback error, continues with the next callback and rethrows after the loop completes. A throwing subscriber cannot prevent later subscribers from running. It only makes the setter call throw.
+
+### Detach changes the next update
+
+Detach removes one callback. The safe callback already ran in the previous dispatch, so this is not a resume in the same run. The next dispatch has no error. The demo labels both cases honestly.
+
+### The catch stays local
+
+The click handler catches the error from `set`. Nothing reaches `this.tree.catch` or the document. The log shows the run order and the error text, so the probe does not affect the rest of the page.
+
+## Try it
+
+- Add a second safe subscriber after the throwing one. It still runs.
+- Make the safe subscriber throw too and inspect the `AggregateError` message.
+- Change the subscription order and compare the log.
+- Remove the try/catch and observe the uncaught event error in the console.
+- Detach the safe subscriber instead and watch the throwing one continue.
+
+## Related
+
+- [Error Handling](../../learn/guides/error.md)
+- [Reactivity](../../learn/unwinding/reactivity.md)
+- [Component API](../../learn/unwinding/component-api.md)

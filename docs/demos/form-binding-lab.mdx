@@ -1,0 +1,83 @@
+---
+title: Form Binding Lab
+sidebar_label: Form Binding Lab
+sidebar_position: 69
+description: One-way and two-way bindings side by side, with explicit setters for the read-only cases.
+---
+
+import { DemoPanel } from "./_components/DemoPanel"
+import { FormBindingLabDemo } from "./_components/FormBindingLabDemo"
+
+# Form Binding Lab
+
+Most form bugs start with a binding that writes when it should only read. Tama makes the direction explicit in the binding you choose.
+This demo pairs each writable control with a read-only case and shows every state as JSON.
+
+## What this demo shows
+
+- `value={name}` writes a text field in both directions.
+- `value={alias.readonly}` reads the state and refuses input.
+- A button writes `alias` with `alias.set(name.get())`.
+- `value={role}` binds a select. `checked` plus a handler binds the checkbox and radios.
+- The range binds a string projection and writes `valueAsNumber` into a number state.
+- The source radios rebind the preview without writing the name fields.
+
+## Live demo
+
+<DemoPanel title="Form Binding Lab" render={() => <FormBindingLabDemo />} />
+
+## How it works
+
+1. The component creates one `State` per field.
+2. The name input binds `value={name}`. Typing writes `name` through the binding.
+3. The alias input binds `value={alias.readonly}` and sets `readOnly`. The Copy button writes `alias` explicitly.
+4. The role select binds `value={role}`. The checkbox and radios bind `checked` and write in a handler.
+5. The range binds `value={volumeText.readonly}`. The input handler writes `volume` with `valueAsNumber`.
+6. `preview` combines `source`, `name` and `alias`. Reset writes every state.
+
+## Code
+
+```tsx title="FormBindingLabDemo.tsx" source="./_components/FormBindingLabDemo.tsx"
+```
+
+## Breakdown
+
+### Two-way means the binding writes
+
+`value={name}` does two jobs. It fills the input from the state and copies input text into the state. Do not call `name.set` in the input handler for that field. The binding owns the write.
+
+### `readonly` removes the write half
+
+`alias.readonly` exposes only `get` and `subscribe`. The input follows `alias` when the state changes, but typed text never reaches the state. The Copy button is the only write path. The JSON shows the change.
+
+### `checked` is one-way
+
+A checkbox does not have a writable `checked` binding. `checked={subscribed}` fills the box from the state. The `change` handler reads `event.target.checked` and writes `subscribed`. The radio group uses the same pattern with `source.is("name")` for each option.
+
+### Rebinding is not writing
+
+The preview source radios choose between `name` and `alias`. `preview` is a `State.combine` over the source and both fields. Switching the source changes the value that the preview reads. It does not write either name. The `name` and `alias` values in the JSON stay the same.
+
+### Range values are strings
+
+The DOM range value is a string. The demo binds a readonly string projection from `volume` and writes `volume.set(event.target.valueAsNumber)` in the handler. The state stays a number and the control gets the text it expects.
+
+### Reset writes the model
+
+The reset button sets every state to its initial value. The bindings then update the controls. A native form reset changes the DOM only and leaves the state behind, so the demo does not use one.
+
+## Try it
+
+- Remove `readOnly` from the alias field and type into it. The JSON does not change.
+- Switch the preview source to `alias` and then press Copy.
+- Replace the select with two radio buttons.
+- Bind the range two ways with a string state and compare the JSON.
+- Add a second text field that mirrors `name` with `to`.
+- Reset only the alias and leave the other fields alone.
+
+## Related
+
+- [Two-Way Form](./two-way-form.mdx)
+- [Temperature Converter](./temperature-converter.mdx)
+- [Forms](../../learn/how-to-use/forms.md)
+- [Reactivity](../../learn/unwinding/reactivity.md)

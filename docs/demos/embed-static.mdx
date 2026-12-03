@@ -1,0 +1,73 @@
+---
+title: Embed Static
+sidebar_label: Embed Static
+sidebar_position: 77
+description: Start with hand-written static markup and replace one region with a live Tama widget after mount.
+---
+
+import { DemoPanel } from "./_components/DemoPanel"
+import { EmbedStaticDemo } from "./_components/EmbedStaticDemo"
+
+# Embed Static
+
+The page ships real markup for a poll and a newsletter box. After mount, one region becomes a live Tama widget. The other region stays static, so the contrast is visible.
+
+## What this demo shows
+
+- The static poll and newsletter are JSX, not an HTML string.
+- A `ref` marks the region to enhance.
+- A short timer defers the swap and checks that the node is connected.
+- `WebInflator.inflate` creates a fresh live widget for that region only.
+- `replaceChildren` swaps the static poll for the live one.
+- `this.disposal` clears the timer and removes the mounted view.
+
+## Live demo
+
+<DemoPanel title="Embed Static" render={() => <EmbedStaticDemo />} />
+
+## How it works
+
+1. `EmbedStaticDemo` renders a static poll inside the region with `ref={enhance}`.
+2. A second static card renders outside that region and never changes.
+3. `enhance` starts a timer and checks that the node is still connected.
+4. The timer inflates `<LivePoll />` with a new `WebInflator`.
+5. `node.replaceChildren(view)` replaces the static poll and `phase` becomes `live`.
+6. The disposal clears the timer and removes the view.
+
+## Code
+
+```tsx title="EmbedStaticDemo.tsx" source="./_components/EmbedStaticDemo.tsx"
+```
+
+## Breakdown
+
+### Hand-written first
+
+Unlike `ssr-island`, this demo does not serialize a component. The first paint is the markup the author wrote. Enhancement starts from that DOM.
+
+### One region only
+
+The ref sits on the poll region. The newsletter card has no ref and no client code, so it stays inert. That is the smallest useful island.
+
+### The static label changes
+
+A `phase` state starts as `static` and becomes `live` after the swap. Both cards also carry a visible badge.
+
+### Cleanup covers both paths
+
+The timer is cleared when the demo unmounts. The mounted view is removed in the same disposal. A late timer checks the abort signal before it touches the DOM.
+
+## Try it
+
+- Remove the timer and enhance in a microtask. Compare the visible static phase.
+- Add a second live region with its own widget and cleanup.
+- Keep the static poll in the page and mount the live widget next to it.
+- Add a Reset button that removes the live widget and restores the static markup.
+- Move the static markup into a small function that returns JSX.
+
+## Related
+
+- [SSR Island](./ssr-island.mdx)
+- [Rootless Widgets](./rootless-widgets.mdx)
+- [Hydration And Client Pickup](../../learn/how-to-use/hydration.md)
+- [Serializing](../../learn/guides/serializing.md)

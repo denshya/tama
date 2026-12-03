@@ -1,0 +1,68 @@
+---
+title: Clock and Timer
+sidebar_label: Clock and Timer
+sidebar_position: 26
+description: Two independent clocks and a start, pause and reset timer, all owned by this.disposal.
+---
+
+import { DemoPanel } from "./_components/DemoPanel"
+import { ClockTimerDemo } from "./_components/ClockTimerDemo"
+
+# Clock and Timer
+
+A timer is an effect. In Tama an effect needs an owner. This page keeps two clocks and one stopwatch alive with `setInterval` and releases every interval through `this.disposal`.
+
+## What this demo shows
+
+- Two `Clock` instances, each with its own `State<Date>` and its own interval.
+- Freeze on one clock does not stop the other clock.
+- The timer keeps elapsed milliseconds and a running flag.
+- `formatClock` and `formatElapsed` are plain helpers outside the component.
+- The component clears every `setInterval` in `this.disposal.add(...)`.
+- `Date` runs only inside component bodies and handlers, never at module top level.
+
+## Live demo
+
+<DemoPanel title="Clock and Timer" render={() => <ClockTimerDemo />} />
+
+## How it works
+
+1. Each `Clock` creates `now = new State(new Date())` and a one second interval.
+2. The interval writes a new `Date` while the clock is not frozen.
+3. `this.disposal.add(() => clearInterval(timer))` releases the interval at teardown.
+4. The timer stores elapsed milliseconds. Start sets `startedAt = Date.now() - elapsed.get()`.
+5. Pause writes the current elapsed value and clears the running flag.
+6. Reset clears the elapsed state and stops the timer.
+
+## Code
+
+```tsx title="ClockTimerDemo.tsx" source="./_components/ClockTimerDemo.tsx"
+```
+
+## Breakdown
+
+### A clock is a state plus an interval
+
+The time text is a `State<Date>` bound to a span. `formatClock` reads local hours, minutes and seconds. The interval only calls `set`. The DOM updates through the binding, and the component body does not run again.
+
+### Cleanup is part of the component
+
+An arrow component cannot own an interval. `Clock` and `ClockTimerDemo` use `function` so `this.disposal` exists. Each interval registers its own `clearInterval` call.
+
+### Time formatting is plain code
+
+`formatClock` and `formatElapsed` take values and return strings. They do not import `State` and they do not read the clock. The state boundary connects them with `to`.
+
+## Try it
+
+- Show the date next to the time.
+- Add a lap button that appends the current elapsed value to a list.
+- Show tenths of a second in the timer.
+- Add a third clock with a fixed hour offset.
+- Keep the timer running across a tab visibility change.
+
+## Related
+
+- [Counter](./counter.mdx)
+- [Component API](../../learn/unwinding/component-api.md)
+- [Mount Routine](../../learn/guides/mount-routine.md)

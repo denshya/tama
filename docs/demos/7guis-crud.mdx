@@ -1,0 +1,70 @@
+---
+title: CRUD
+sidebar_label: CRUD
+sidebar_position: 22
+description: A filtered record list with a separate form for create, update and delete.
+---
+
+import { DemoPanel } from "./_components/DemoPanel"
+import { CrudDemo } from "./_components/CrudDemo"
+
+# CRUD
+
+CRUD is a 7GUIs task about domain data, a filtered view and mutation. The demo keeps people in a `StateArray`, derives the visible list and treats the form as a separate editor.
+
+## What this demo shows
+
+- `StateArray<Person>` owns the records.
+- `State.combine` pairs the records with the filter text.
+- `.to(...)` derives the visible list from that pair.
+- The filter matches first or last name and ignores case.
+- Selecting a row writes the form states.
+- Update replaces a record by id and Delete deletes it.
+
+## Live demo
+
+<DemoPanel title="CRUD" render={() => <CrudDemo />} />
+
+## How it works
+
+1. `people`, `filter` and `selectedId` are separate states.
+2. The `.to` callback trims and lowercases the filter text.
+3. A row click writes `selectedId` and both name fields.
+4. Create pushes a new `Person`.
+5. Update maps the array and replaces the matching id.
+6. Delete filters the array and clears the selection.
+
+## Code
+
+```tsx title="CrudDemo.tsx" source="./_components/CrudDemo.tsx"
+```
+
+## Breakdown
+
+### The list is a projection
+
+`filtered` is a derived state that holds `Person[]`. It reads the record array and the filter text, then returns a new list. The rendered rows follow that derived state. The demo never reorders or hides the domain array in place.
+
+### Selection is an id
+
+`selectedId` stores a number, not a row object. A row compares its own id with the selected id to derive its class. The form reads the selected id and writes the matching record. The id also drives the disabled state of Update and Delete.
+
+### The form is a draft
+
+The demo treats the name fields as draft values. Selecting a row copies the record into the drafts. Create and Update read the drafts and write a new `Person`. Delete ignores the drafts and deletes the selected id. This keeps the edit state separate from the record list.
+
+## Try it
+
+- Filter by first name.
+- Select a person and change the last name.
+- Update a person so the row leaves the filter.
+- Delete the last match.
+- Create a person while a filter is active.
+- Add a middle name field.
+
+## Related
+
+- [Todo](./todo.mdx)
+- [List Rendering](../../learn/guides/list-rendering.md)
+- [Forms](../../learn/how-to-use/forms.md)
+- [7GUIs: CRUD](https://eugenkiss.github.io/7guis/tasks#crud)

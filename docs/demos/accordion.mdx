@@ -1,0 +1,68 @@
+---
+title: Accordion
+sidebar_label: Accordion
+sidebar_position: 29
+description: One open section, ARIA links between headers and panels and a panel that mounts on demand.
+---
+
+import { DemoPanel } from "./_components/DemoPanel"
+import { AccordionDemo } from "./_components/AccordionDemo"
+
+# Accordion
+
+An accordion is a list of buttons that show one panel at a time. The open value is one state. Every header and panel reads that state.
+
+## What this demo shows
+
+- `open` is `State<SectionId | null>`.
+- Each header sets `aria-expanded` from `open`.
+- Each panel has `role="region"` and `aria-labelledby`.
+- Clicking an open header closes the section.
+- ArrowUp, ArrowDown, Home and End move focus between headers.
+- Only the open panel mounts. The counter resets after close.
+
+## Live demo
+
+<DemoPanel title="Accordion" render={() => <AccordionDemo />} />
+
+## How it works
+
+1. The section records live in a const array with IDs, titles and body text.
+2. The header click writes the ID, or `null` when the same ID is already open.
+3. `aria-expanded` derives from `open.to(...)`.
+4. The panel is a conditional child under its header.
+5. The `keydown` handler finds the focused header in the section order.
+6. The handler moves focus and calls `preventDefault`.
+
+## Code
+
+```tsx title="AccordionDemo.tsx" source="./_components/AccordionDemo.tsx"
+```
+
+## Breakdown
+
+### One open value
+
+The model is one state. Opening a section replaces the previous ID. Closing writes `null`. There is no per-section boolean to keep in sync.
+
+### The header is the control
+
+The button owns `aria-expanded` and `aria-controls`. The panel owns `aria-labelledby`. Screen readers get the relation from the DOM, not from a wrapper element.
+
+### Mounting makes the reset visible
+
+The panel is a conditional child. The counter lives inside that child. Close the section and the component leaves. Open it again and the count is zero.
+
+## Try it
+
+- Allow several sections to open by storing an array of IDs.
+- Add a button that closes every section.
+- Animate the panel with a CSS grid row transition.
+- Add a section with a form and check that the form state resets.
+- Start with every section closed.
+
+## Related
+
+- [Tabs](./tabs.mdx)
+- [Conditional Mounting](../../learn/guides/conditional-mounting.md)
+- [Component API](../../learn/unwinding/component-api.md)

@@ -1,6 +1,7 @@
 ---
 title: View Transition Playground
 sidebar_position: 5
+sidebar: false
 ---
 
 Use the [Tama Elements StackBlitz template](https://stackblitz.com/edit/tama-elements-range) to try browser View Transitions with the current public Tama surface.

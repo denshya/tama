@@ -1,0 +1,78 @@
+---
+title: Context Lab
+sidebar_label: Context Lab
+sidebar_position: 54
+description: Nest tree contexts, override one value in a subtree and guard a missing provider.
+---
+
+import { DemoPanel } from "./_components/DemoPanel"
+import { ContextLabDemo } from "./_components/ContextLabDemo"
+
+# Context Lab
+
+A tree context is a map from a class to an instance.
+This demo shows three readers at different depths, one nested override and a reader that handles a missing provider without an error.
+
+## What this demo shows
+
+- `this.tree.context.provide` sets a context on the current component tree.
+- The root provides `LocaleContext` and `ThemeContext`.
+- `FrenchBranch` provides a second `LocaleContext` for its subtree.
+- Readers call `this.tree.context.require` and walk up to the nearest provider.
+- Every branch reads `ThemeContext` from the root.
+- A guarded reader catches the missing `AuditContext` and returns a fallback.
+
+## Live demo
+
+<DemoPanel title="Context Lab" render={() => <ContextLabDemo />} />
+
+## How it works
+
+1. `ContextLabDemo` provides `new LocaleContext("en")` and `new ThemeContext("light")`.
+2. `LocaleReader` requires both contexts and renders their values.
+3. `FrenchBranch` provides `new LocaleContext("fr")` before it renders its children.
+4. A second `LocaleReader` reads `fr` and the inherited `light` theme.
+5. `DeepBranch` provides nothing. It still finds `fr` through the chain.
+6. `GuardedAuditReader` calls a helper that tries `require(AuditContext)` and catches the error.
+
+## Code
+
+```tsx title="ContextLabDemo.tsx" source="./_components/ContextLabDemo.tsx"
+```
+
+## Breakdown
+
+### Contexts are class keyed
+
+Each context is a plain class.
+The instance is the value.
+`provide` stores it under the constructor, and `require` finds the constructor in the current tree and then in each parent.
+There are no string keys and no default value.
+
+### The nearest provider wins
+
+`FrenchBranch` provides a second `LocaleContext`.
+Its children see `fr`.
+The root reader still sees `en`.
+The override does not replace the root value. It shadows it for that subtree.
+
+### Missing providers throw by default
+
+`require` throws when no ancestor provides the context.
+The demo wraps it in a helper that returns `null`.
+The component then renders a fallback.
+This keeps the error visible in code and keeps the page alive.
+
+## Try it
+
+- Add a second override for `ThemeContext` and compare.
+- Provide a default `AuditContext` at the root and remove the guard.
+- Move the root reader inside `FrenchBranch` and check the result.
+- Turn `LocaleContext.value` into a `State<string>` and bind it.
+- Add a reader outside the demo root and check that it has no context.
+
+## Related
+
+- [Tree Context](../../learn/guides/tree-context.md)
+- [Theme Context](./theme-context.mdx)
+- [Error Catching](../../learn/guides/error.md)

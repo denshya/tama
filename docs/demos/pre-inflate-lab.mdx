@@ -1,0 +1,71 @@
+---
+title: Pre-Inflate Lab
+sidebar_label: Pre-Inflate Lab
+sidebar_position: 61
+description: Build four tab views ahead of time and swap them into the host with a DOM move.
+---
+
+import { DemoPanel } from "./_components/DemoPanel"
+import { PreInflateLabDemo } from "./_components/PreInflateLabDemo"
+
+# Pre-Inflate Lab
+
+Tama caches inflated output per JSX object identity. This demo uses that cache on purpose.
+The demo builds four small views once and keeps them in detached containers. A tab click moves one container into the host.
+
+## What this demo shows
+
+- `new WebInflator().inflate(view)` builds a detached DOM tree.
+- Four containers hold four pre-inflated views.
+- A swap calls `host.replaceChildren(container)` and measures the time.
+- A rebuild discards the cache and inflates four fresh views.
+- `performance.now()` measures build time and swap time separately.
+- `this.disposal` releases every view and container.
+
+## Live demo
+
+<DemoPanel title="Pre-Inflate Lab" render={() => <PreInflateLabDemo />} />
+
+## How it works
+
+1. The host ref calls `build`. The first build creates one `WebInflator`.
+2. `build` times four `inflate` calls and stores each view in its own `div`.
+3. `attach` moves the selected container into the host.
+4. A tab button calls `show`. `show` times `replaceChildren` and writes the result.
+5. Rebuild disposes the old cache and repeats the build.
+6. Disposal removes every container and releases the bound views.
+
+## Code
+
+```tsx title="PreInflateLabDemo.tsx" source="./_components/PreInflateLabDemo.tsx"
+```
+
+## Breakdown
+
+### What the cache buys
+
+Pre-inflation moves work from click time to build time. A swap moves a DOM node that already exists. The cost is memory and a slower first build.
+
+### Detached does not mean inert
+
+The views are real DOM. Any bindings stay attached while the container waits. A move does not clone the nodes and does not inflate them again.
+
+### When not to pre-inflate
+
+Pre-inflate only stable views that return often. A view used once adds memory and build time for no gain. Fresh JSX also avoids moving one cached node into two places at the same time.
+
+## Try it
+
+- Add a fifth tab and compare the build time.
+- Give one view a `State` and update it after the swap.
+- Remove the cache and inflate on every tab click.
+- Build the cache in a `requestIdleCallback`.
+- Mount the same cached container in two hosts and observe the second move.
+- Clear the host without a rebuild.
+
+## Related
+
+- [Pre-inflation](../../learn/guides/pre-rendering.md)
+- [Performance](../../learn/guides/performance.md)
+- [SSR Island](./ssr-island.mdx)
+- [Serializing](../../learn/guides/serializing.md)

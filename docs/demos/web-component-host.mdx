@@ -1,0 +1,77 @@
+---
+title: Web Component Host
+sidebar_label: Web Component Host
+sidebar_position: 78
+description: A custom element that takes a label attribute and emits a change event from a Tama control in its shadow root.
+---
+
+import { DemoPanel } from "./_components/DemoPanel"
+import { WebComponentHostDemo } from "./_components/WebComponentHostDemo"
+
+# Web Component Host
+
+The host tag is the contract. The parent sets `data-label` and listens for `count-change`. The control lives inside the shadow root, and the host owns its state.
+
+## What this demo shows
+
+- `customElements.define` registers the host once, behind a `customElements.get` guard.
+- `observedAttributes` includes `data-label` and `attributeChangedCallback` writes a `State<string>`.
+- `connectedCallback` inflates a Tama control into the shadow root with `WebInflator`.
+- The control reads the label state and its own count state.
+- A click updates the count and dispatches `count-change` with `{ label, value }`.
+- The parent listens on the grid and shows the last detail.
+
+## Live demo
+
+<DemoPanel title="Web Component Host" render={() => <WebComponentHostDemo />} />
+
+## How it works
+
+1. `defineCounterElement()` returns early when the tag is already registered.
+2. Each host creates a shadow root and two states in its constructor.
+3. `data-label` is a hyphenated attribute, so the parent sets it with `setAttribute`.
+4. `attributeChangedCallback` copies the new label into `#label`.
+5. `connectedCallback` inflates `<HostControl>` and replaces the shadow root children.
+6. `#step` updates the count, then dispatches a bubbling `CustomEvent`.
+
+## Code
+
+```tsx title="WebComponentHostDemo.tsx" source="./_components/WebComponentHostDemo.tsx"
+```
+
+## Breakdown
+
+### The tag is the API
+
+The parent does not import the control or its state. It sets one attribute and listens for one event. The shadow root can change without changing that contract.
+
+### Attributes arrive as strings
+
+`data-label` is a string at the boundary. The host converts it into a `State<string>` once. The control binds to that state, so later attribute changes update the text without a rebuild.
+
+### Events leave the shadow
+
+`count-change` bubbles and is composed. The listener sits on the parent grid, not on each host, so one handler covers both instances.
+
+### Registration is idempotent
+
+`customElements.define` throws on a duplicate tag. The `customElements.get` guard makes a second demo mount safe. The existing constructor is reused when the tag is already present.
+
+### Views have an owner
+
+Disconnect disposes the shadow view and drops the reference. The parent disposal removes the host and its listener.
+
+## Try it
+
+- Add a `step` attribute that sets the increment size.
+- Emit a `reset` event and let the parent reset both hosts.
+- Add a second observed attribute for a color and bind it to a style.
+- Replace the internal `State` with a plain store and keep the same element contract.
+- Move the listener from the grid to each host and compare the cleanup.
+
+## Related
+
+- [Custom Element](./custom-element.mdx)
+- [Rootless Widgets](./rootless-widgets.mdx)
+- [Component API](../../learn/unwinding/component-api.md)
+- [Top Level](../../learn/guides/top-level.md)

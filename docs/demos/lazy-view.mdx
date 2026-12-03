@@ -1,0 +1,74 @@
+---
+title: Lazy View
+sidebar_label: Lazy View
+sidebar_position: 40
+description: An async view with loading, ready and error branches, plus a reset.
+---
+
+import { DemoPanel } from "./_components/DemoPanel"
+import { LazyViewDemo } from "./_components/LazyViewDemo"
+
+# Lazy View
+
+A slow view needs three branches: loading, ready and failed. This demo starts an async function component on demand and lets the parent catch its rejection.
+
+## What this demo shows
+
+- `SlowReport` is an async function component. It sets a loading view with `this.view.set`.
+- The returned element replaces the loading view when the promise resolves.
+- A thrown error rejects the view promise and reaches `this.tree.catch` on the parent.
+- `State<Phase>` drives the button states and the phase label.
+- `this.disposal.signal` cancels the timer when the view leaves the page.
+
+## Live demo
+
+<DemoPanel title="Lazy View" render={() => <LazyViewDemo />} />
+
+## How it works
+
+1. `LazyViewDemo` holds a `phase` state and a `content` state.
+2. Load writes a new `SlowReport` element into `content`. The observable child renders it at once.
+3. `SlowReport` sets a loading view, then waits 900 ms. The wait ties its timer to `this.disposal.signal`, so a replaced view clears it.
+4. On success, `SlowReport` reports ready and returns the report element.
+5. On failure, `SlowReport` throws. The parent `this.tree.catch` receives the rejection and writes the error view.
+6. Retry resets the phase and the content, so the next attempt starts clean.
+
+## Code
+
+```tsx title="LazyViewDemo.tsx" source="./_components/LazyViewDemo.tsx"
+```
+
+## Breakdown
+
+### Why not `Tama.Lazy`
+
+`Tama.Lazy` wraps a dynamic import and renders the module when the import resolves. It does not set a loading view on its own and it has no failure branch. This demo uses an async function component so the loading state is explicit and a rejection is easy to simulate.
+
+### Loading is a first view
+
+The component calls `this.view.set` before its first `await`. That call creates the initial view. The parent shows it while the promise is pending. When the function returns, the view API replaces the loading view with the result.
+
+### The parent owns the error branch
+
+An async view has no place to render its own failure. Tama sends the rejection to the component tree. The parent listens with `this.tree.catch`, sets the phase and writes the error view. The framework also logs the rejection to the console.
+
+### Cleanup
+
+The wait uses `this.disposal.signal`. When the view leaves the page, the signal aborts, the timer clears and the pending branch returns `null`. The demo also guards late ready callbacks with an attempt number, so a replaced view cannot change the phase.
+
+## Try it
+
+- Change `REPORT_MS` to 3000 and press Load.
+- Press Fail and watch the parent replace the loading view.
+- Press Retry after a failure and start again.
+- Add a third result that resolves with an empty report.
+- Replace the timer with `fetch` and pass `this.disposal.signal`.
+- Remove the attempt guard and describe what a late callback can do.
+
+## Related
+
+- [Counter](./counter.mdx)
+- [Async Views](../../learn/guides/async-views.md)
+- [Code Splitting](../../learn/guides/code-splitting.md)
+- [Suspense](../../learn/guides/suspense.md)
+- [Component API](../../learn/unwinding/component-api.md)

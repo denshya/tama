@@ -1,0 +1,70 @@
+---
+title: Raw Observable
+sidebar_label: Raw Observable
+sidebar_position: 48
+description: A hand-written observable binds to JSX with a live listener count and a detachable probe.
+---
+
+import { DemoPanel } from "./_components/DemoPanel"
+import { RawObservableDemo } from "./_components/RawObservableDemo"
+
+# Raw Observable
+
+Tama does not require `State`. Any object with `get()` and `subscribe(listener)` can drive a binding.
+This demo writes that object by hand and binds it like any other source.
+
+## What this demo shows
+
+- `RawValue` stores a value and a `Set` of listeners.
+- `get()` returns the current value. `subscribe(listener)` returns a detach function.
+- `set(value)` notifies each listener only when the value changes.
+- The JSX binding uses the same `get` and `subscribe` methods.
+- `counter.listeners` is another raw observable and shows the live count.
+- A probe listener can be detached without touching the text binding.
+
+## Live demo
+
+<DemoPanel title="Raw Observable" render={() => <RawObservableDemo />} />
+
+## How it works
+
+1. `RawCounter` starts at 0 and stores its listeners in a `Set`.
+2. The probe subscribes in the component body. The counter updates its listener count.
+3. `{counter}` binds the number. Tama reads `get()` and subscribes.
+4. Increment calls `set(value + 1)`. The probe and the text binding both run.
+5. Detach probe calls the handle from `subscribe`. The count drops to one.
+6. The text binding remains, so Increment still updates the number.
+
+## Code
+
+```tsx title="RawObservableDemo.tsx" source="./_components/RawObservableDemo.tsx"
+```
+
+## Breakdown
+
+### The binding contract is small
+
+Tama reads `get()` for the initial value and then follows `subscribe(listener)`. The source can be a class, a closure or a store. `set` is not part of the contract. It is the write path this demo chooses.
+
+### The count is observable too
+
+`listeners` is a second `RawValue`. `RawCounter.subscribe` writes the new size after a listener joins or leaves. The count is a live binding for the same reason the counter is.
+
+### Detach is the proof
+
+The probe is a normal subscriber. Its detach handle removes it from the `Set`. The text binding uses a different handle, so it keeps the value live. The listener count makes that difference visible.
+
+## Try it
+
+- Ignore negative values in `set` and confirm that no listener runs.
+- Pass the previous value to each listener.
+- Return `{ unsubscribe }` instead of a function and confirm the binding.
+- Bind the raw counter to an input with `value={counter}`.
+- Add a second probe and watch the count move.
+
+## Related
+
+- [Any Observable](./any-observable.mdx)
+- [Reactivity](../../learn/unwinding/reactivity.md)
+- [Custom State](../../learn/custom/state.md)
+- [Counter](./counter.mdx)

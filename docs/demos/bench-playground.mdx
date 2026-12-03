@@ -1,0 +1,73 @@
+---
+title: Bench Playground
+sidebar_label: Bench Playground
+sidebar_position: 58
+description: A scaled list benchmark with 1,000 rows, seven operations and a measured duration for each action.
+---
+
+import { DemoPanel } from "./_components/DemoPanel"
+import { BenchPlaygroundDemo } from "./_components/BenchPlaygroundDemo"
+
+# Bench Playground
+
+This page runs a small set of list operations over 1,000 rows. It measures the synchronous time of each operation and shows the row count. It is a docs-scale version of the js-framework-benchmark, not a formal benchmark.
+
+## What this demo shows
+
+- `StateArray<BenchRow>` holds 1,000 rows with ids, labels and a selected flag.
+- `StateReconciler.IDENTITY` keeps row views across list updates.
+- Create, replace, swap, select, remove, clear and run all.
+- `performance.now` measures each action.
+- Select changes row `State<boolean>` values and leaves the array alone.
+- `rows.to(...)` derives the row count.
+
+## Live demo
+
+<DemoPanel title="Bench Playground" render={() => <BenchPlaygroundDemo />} />
+
+## How it works
+
+1. `buildRows` creates fresh `BenchRow` objects with ids and labels.
+2. `rows.set(...)` replaces the list for create, replace, swap and clear.
+3. `rows.splice(...)` removes one row.
+4. `selectRow` writes `row.selected` and clears the previous row. The list does not change.
+5. `measure` records the start time, runs the action and stores the duration.
+6. `runAll` calls each action in one measured block and leaves 1,000 rows.
+
+## Code
+
+```tsx title="BenchPlaygroundDemo.tsx" source="./_components/BenchPlaygroundDemo.tsx"
+```
+
+## Breakdown
+
+### Same shape, different objects
+
+Replace all creates new row objects. The identity reconciler cannot reuse those views, so `map` runs for every row again. Swap keeps the same objects, so surviving rows reuse their views and only positions change.
+
+### Selection is not a list update
+
+`selected` is a `State<boolean>` on the row. A new selection writes two row states and nothing else. The array and the row nodes stay in place.
+
+### What the number means
+
+`performance.now` covers the synchronous work in the handler. It includes list reconciliation and DOM writes. It does not include layout, paint or garbage collection.
+
+### Run all
+
+`runAll` performs each operation in order and measures the whole block. It ends with a fresh 1,000-row list, so the result is visible.
+
+## Try it
+
+- Change the row count to 5,000.
+- Measure two operations in one action.
+- Remove the reconciler and compare durations.
+- Select a random row.
+- Add a filter that hides rows.
+- Replace the labels with longer text.
+
+## Related
+
+- [List Rendering](../../learn/guides/list-rendering.md)
+- [Performance](../../learn/guides/performance.md)
+- [js-framework-benchmark](https://github.com/krausest/js-framework-benchmark)

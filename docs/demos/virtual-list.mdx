@@ -1,0 +1,75 @@
+---
+title: Virtual List
+sidebar_label: Virtual List
+sidebar_position: 53
+description: Render 10,000 rows with a small window and absolute positioning.
+---
+
+import { DemoPanel } from "./_components/DemoPanel"
+import { VirtualListDemo } from "./_components/VirtualListDemo"
+
+# Virtual List
+
+A long list does not need 10,000 DOM nodes.
+This demo keeps a tall spacer for the scrollbar and renders only the rows near the viewport.
+
+## What this demo shows
+
+- `State<number>` holds the scroll offset and the measured viewport height.
+- `State.combine` derives the visible range and the rendered count from row height, viewport height and overscan.
+- `ResizeObserver` updates the viewport height when the container changes.
+- Visible rows are absolutely positioned inside a spacer of `ROW_COUNT * ROW_HEIGHT`.
+- A `StateArray` row source keeps list reconciliation on the live-list path.
+- The demo removes the range subscription, the scroll listener and the observer in `this.disposal`.
+
+## Live demo
+
+<DemoPanel title="Virtual List" render={() => <VirtualListDemo />} />
+
+## How it works
+
+1. `scrollTop` starts at 0. `viewportHeight` starts at the CSS height.
+2. `range` combines both values and clamps the window to the row count.
+3. The component writes `makeRows(start, end)` into a `StateArray` and renders that array. Tama patches the rows that stayed and adds or removes the edge rows.
+4. The scroll handler quantizes `scrollTop` to a row boundary before it writes the state.
+5. `ResizeObserver` writes the new height to `viewportHeight`.
+6. The ref removes the listener and disconnects the observer at teardown.
+
+## Code
+
+```tsx title="VirtualListDemo.tsx" source="./_components/VirtualListDemo.tsx"
+```
+
+## Breakdown
+
+### Windowing is arithmetic
+
+The spacer is `10,000 * 28px` tall, so the scrollbar is honest.
+The visible window starts at `max(0, floor(scrollTop / ROW_HEIGHT) - OVERSCAN)` and ends at `min(ROW_COUNT, first + ceil(height / ROW_HEIGHT) + OVERSCAN)`.
+The DOM only sees that slice.
+
+### Absolute rows, stable spacer
+
+Each row sets `top` from its index.
+The spacer owns the full height.
+No row affects the layout of another row, so the scrollbar does not jump when the window moves.
+
+### Updates stay at row boundaries
+
+The scroll handler rounds `scrollTop` down to a row boundary before it writes the state.
+The range changes at most once per row, not once per pixel.
+`ResizeObserver` only writes when the container height changes.
+
+## Try it
+
+- Change `ROW_HEIGHT` and the spacer height together.
+- Add a jump button that scrolls the container to row 5,000 and updates `scrollTop`.
+- Remove the overscan and watch the edge flicker.
+- Add a sticky header inside the viewport.
+- Measure the viewport with `clientHeight` instead of `ResizeObserver` and compare.
+
+## Related
+
+- [List Rendering](../../learn/guides/list-rendering.md)
+- [Performance](../../learn/guides/performance.md)
+- [List Lab](./list-lab.mdx)

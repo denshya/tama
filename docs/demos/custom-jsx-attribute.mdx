@@ -1,0 +1,80 @@
+---
+title: Custom JSX Attribute
+sidebar_label: Custom JSX Attribute
+sidebar_position: 52
+description: Register icon and classMods attributes that expand into a glyph and BEM classes.
+---
+
+import { DemoPanel } from "./_components/DemoPanel"
+import { CustomJsxAttributeDemo } from "./_components/CustomJsxAttributeDemo"
+
+# Custom JSX Attribute
+
+A custom JSX attribute is a hook that runs while an element inflates.
+This demo registers two attributes on a local inflator. `icon` writes a glyph and an icon name. `classMods` turns a modifier record into BEM classes.
+
+## What this demo shows
+
+- `WebInflator.jsxAttributes.set("icon", setup)` registers the icon hook.
+- The icon setup binds a `data-icon` value, a glyph and a BEM modifier class.
+- `classMods` reads `context.props.className` and appends `--modifier` classes.
+- `context.bind` writes each result to the element.
+- A local inflator keeps both attributes scoped to this demo.
+- The button row and the card mount through a `ref`.
+
+## Live demo
+
+<DemoPanel title="Custom JSX Attribute" render={() => <CustomJsxAttributeDemo />} />
+
+## How it works
+
+1. `getInflator` creates one `WebInflator` and registers both attributes.
+2. The `icon` setup reads the name, finds a glyph and binds three values.
+3. The `classMods` setup reads the base class from `context.props`, keeps truthy modifiers and binds `className`.
+4. The ref inflates a small JSX tree with the local inflator.
+5. The tree contains three icon buttons and one card with a modifier record.
+6. The disposal callback removes the inflated view.
+
+## Code
+
+```tsx title="CustomJsxAttributeDemo.tsx" source="./_components/CustomJsxAttributeDemo.tsx"
+```
+
+## Breakdown
+
+### Attributes compose with elements
+
+The setup runs after the element exists.
+`context.bind` can write any DOM property, so one attribute can drive several outputs.
+The demo drives `data-icon`, `textContent` and `className` from `icon`.
+Use `icon` on an element with no children, because the setup writes `textContent`.
+
+### BEM from a record
+
+`classMods` treats the record keys as modifiers and keeps only truthy values.
+The base class comes from the normal `className` prop.
+The result is `base base--featured`.
+A false modifier leaves no class behind.
+
+### Mind the property boundary
+
+`context.bind` writes DOM properties, not attributes.
+A `data-*` key becomes an expando in the client DOM.
+The demo also derives a BEM class from the same name, so the style has a stable selector.
+Add a `ref` and call `setAttribute` if you need a real attribute.
+The serializer path emits bound keys as attributes.
+
+## Try it
+
+- Add a `close` icon and place it on a fourth button.
+- Make `classMods` accept an array of modifier names.
+- Make `icon` bind a real `data-icon` attribute through a `ref`.
+- Change the fallback glyph for unknown names and check it.
+- Register one attribute on a second inflator and compare.
+
+## Related
+
+- [Custom JSX](../../learn/custom/jsx.md)
+- [Custom Inflate](../../learn/custom/inflate.md)
+- [Custom Attributes Lab](./custom-attributes-lab.mdx)
+- [Inline Style Lab](./inline-style-lab.mdx)

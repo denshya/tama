@@ -1,0 +1,70 @@
+---
+title: Error Isolation
+sidebar_label: Error Isolation
+sidebar_position: 15
+description: A failed child leaves its siblings alive and one bad subscriber does not stop the others.
+---
+
+import { DemoPanel } from "./_components/DemoPanel"
+import { ErrorIsolationDemo } from "./_components/ErrorIsolationDemo"
+
+# Error Isolation
+
+A component can fail while the page keeps working. Tama reports the failure through the component tree and leaves the failing slot empty. This demo shows a sync inflation error, an async rejection and a throwing subscriber in one panel.
+
+## What this demo shows
+
+- `this.tree.catch(...)` receives errors from descendant components.
+- A sync child that throws during inflation leaves an empty slot and a live sibling.
+- An async child rejection reaches the same tree handler.
+- A throwing `State` subscriber does not stop the next subscriber.
+- The error log is a `StateArray`, so entries appear without a rerender.
+- Each failing child gets its own host. The log and the panel sit outside it.
+
+## Live demo
+
+<DemoPanel title="Error Isolation" render={() => <ErrorIsolationDemo />} />
+
+## How it works
+
+1. The demo registers `this.tree.catch(...)` once in the component body.
+2. The sync button calls `this.inflator.inflate(<BrokenOnInflate />)`. The inflator catches the throw and calls `tree.caught`.
+3. The async button inflates a component that returns a rejected promise. `ProtonComponent` forwards the rejection to the same tree channel.
+4. The probe registers a throwing subscriber first and a safe subscriber second.
+5. `probe.set(...)` runs both subscribers, then rethrows the first error. The click handler catches it and writes to the log.
+6. The log is a `StateArray`. `map` keeps the list live without a component rerun.
+
+## Code
+
+```tsx title="ErrorIsolationDemo.tsx" source="./_components/ErrorIsolationDemo.tsx"
+```
+
+## Breakdown
+
+### The tree channel observes
+
+`this.tree.catch(...)` is a reporting channel. It does not make the broken component render. When a child factory throws, the inflator returns an empty group for that slot. The parent and the siblings still inflate. Put the failing child in its own host so the empty slot has a small and known boundary.
+
+### Subscribers are isolated per dispatch
+
+`CallbackList.dispatch` catches each subscriber, runs the rest and then throws one error. Several failures become an `AggregateError`. `State.set` propagates that error to the caller. A click handler that must continue after the dispatch needs its own `try/catch`. The demo does that and sends the error to the same log.
+
+### The probe proves order
+
+The demo registers the throwing subscriber before the safe one. On every dispatch the safe counter still grows. Equal counts mean the safe subscriber ran every time. If the counts drift, the dispatch stopped early.
+
+## Try it
+
+- Set a fallback view from the tree handler with `this.view.set(...)`.
+- Add a third child that throws inside `setTimeout`.
+- Throw from two subscribers and inspect the `AggregateError`.
+- Log the stack instead of the message.
+- Count button presses and compare them with dispatches.
+- Replace the log with a `StateMap` keyed by error message.
+
+## Related
+
+- [Counter](./counter.mdx)
+- [Error Handling](../../learn/guides/error.md)
+- [Fault Tolerance](../../learn/unwinding/fault-tolerance.md)
+- [Component API](../../learn/unwinding/component-api.md)

@@ -1,0 +1,68 @@
+---
+title: Form Validation
+sidebar_label: Form Validation
+sidebar_position: 33
+description: A signup form with field errors, a form error and an async conflict check.
+---
+
+import { DemoPanel } from "./_components/DemoPanel"
+import { FormValidationDemo } from "./_components/FormValidationDemo"
+
+# Form Validation
+
+A signup form needs field messages, a form message and a pending state. The rules must run at clear moments and the request must not write state after the page is gone. This demo keeps all of that in one state class.
+
+## What this demo shows
+
+- `SignupState` holds one `State` per field.
+- `check(field)` validates one field on blur.
+- `validate()` checks every field on submit.
+- `errors` carries field messages and one form message.
+- `pending` disables the submit button during the fake request.
+- The handler checks `this.disposal.signal.aborted` after the await.
+
+## Live demo
+
+<DemoPanel title="Form Validation" render={() => <FormValidationDemo />} />
+
+## How it works
+
+1. Each input binds with `value={form.name}` and writes the field state.
+2. A blur handler calls `form.check("name")`, which writes one error message.
+3. Submit calls `form.validate()`, which writes all messages and returns a boolean.
+4. A valid form sets `pending` and awaits `wait(600)`.
+5. `taken@example.com` writes the conflict message. Any other address writes `success`.
+6. `pending` returns to false when the request ends.
+
+## Code
+
+```tsx title="FormValidationDemo.tsx" source="./_components/FormValidationDemo.tsx"
+```
+
+## Breakdown
+
+### Validation is a method
+
+`check` and `validate` are plain methods on `SignupState`. They read the current states, build a `FieldErrors` object and write it once. There is no schema layer and no effect that watches the fields.
+
+### Async work has an owner
+
+`wait` creates a timeout and listens for `this.disposal.signal`. On abort it clears the timeout and resolves. The submit handler then checks `this.disposal.signal.aborted` before it writes `errors`, `success` or `pending`.
+
+### Errors live next to the values
+
+The field values stay in their own `State` objects. `errors` is a separate `State<FieldErrors>`, so a message can change without touching the text. Each message is a text binding, and the form message uses `role="alert"`.
+
+## Try it
+
+- Add a confirm password field.
+- Keep the conflict error until the email changes.
+- Show a field error before the first blur.
+- Add a form-level error for a network failure.
+- Move the delay into a shared helper.
+
+## Related
+
+- [Forms](../../learn/how-to-use/forms.md)
+- [Temperature Converter](./temperature-converter.mdx)
+- [Error Handling](../../learn/guides/error.md)

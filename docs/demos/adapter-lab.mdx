@@ -1,0 +1,74 @@
+---
+title: Adapter Lab
+sidebar_label: Adapter Lab
+sidebar_position: 18
+description: A Tama shell for a controller, a canvas, a map, text and a 3D cube.
+---
+
+import { DemoPanel } from "./_components/DemoPanel"
+import { AdapterLabDemo } from "./_components/AdapterLabDemo"
+
+# Adapter Lab
+
+Tama does not need to own the model or the drawing. A component can be a shell around a plain class, a `StateMap`, a canvas, a contenteditable field and a CSS cube. Each adapter has a small surface and one owner for cleanup.
+
+## What this demo shows
+
+- `BarController` is a plain class with a `State<number[]>`.
+- `StateMap` is the key-value model. A subscription mirrors it into a `StateArray` for rows.
+- The canvas adapter redraws on every `values` change.
+- The contenteditable adapter writes `textContent` to a `State<string>` on input.
+- Two range inputs drive a `State<string>` pair and a CSS 3D cube.
+- Every listener and subscription goes through `this.disposal`.
+
+## Live demo
+
+<DemoPanel title="Adapter Lab" render={() => <AdapterLabDemo />} />
+
+## How it works
+
+1. The shell creates the controller and passes `controller.values` to `BarChart`.
+2. `BarChart` stores the canvas in a ref, draws in the ref callback and subscribes to `values`.
+3. `MapEditor` keeps a `StateMap`, writes on submit and mirrors entries into a `StateArray<MapEntry>`.
+4. `TextEditor` sets `textContent` from `text` and writes `text` from the input event.
+5. The cube transform is a `State.combine` of the two range states.
+6. Rows use `StateReconciler.IDENTITY` so unchanged entries keep their nodes.
+
+## Code
+
+```tsx title="AdapterLabDemo.tsx" source="./_components/AdapterLabDemo.tsx"
+```
+
+## Breakdown
+
+### The component is the shell
+
+State can live in a class, a map or a signal. Tama only binds the values into nodes. The controller does not import a component API. The canvas does not know where the numbers come from. Each part can move to another shell without a rewrite.
+
+### Canvas is imperative
+
+The adapter clears, measures and fills. The subscription is the only reactive part. The canvas keeps a fixed internal size, so the adapter does not need a resize observer. If you add pointer interaction, scale the pointer coordinates by `canvas.width / canvas.getBoundingClientRect().width`.
+
+### Contenteditable is not a form control
+
+`value` does not apply to a contenteditable element. The adapter sets `textContent` from the state and reads `textContent` on input. It checks for an equal string before it writes, so the caret does not jump on every state update.
+
+### CSS does the 3D work
+
+The browser projects the cube. The state writes one transform string. Each face is a positioned element with its own `translateZ` and rotation. There is no matrix math in the component.
+
+## Try it
+
+- Add a `ResizeObserver` and redraw at device pixel ratio.
+- Add click-to-edit on the map rows.
+- Persist the `StateMap` with `toJSON`.
+- Add a fourth adapter for a `<select>`.
+- Drive the bar color from the same tone as the cube.
+- Replace the contenteditable with a textarea and compare the code.
+
+## Related
+
+- [Todo](./todo.mdx)
+- [Reactivity](../../learn/unwinding/reactivity.md)
+- [Forms](../../learn/how-to-use/forms.md)
+- [Performance](../../learn/guides/performance.md)

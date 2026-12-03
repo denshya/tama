@@ -1,0 +1,67 @@
+---
+title: Toast Bus
+sidebar_label: Toast Bus
+sidebar_position: 31
+description: A small toast bus with timers, hover pause and a four toast limit.
+---
+
+import { DemoPanel } from "./_components/DemoPanel"
+import { ToastBusDemo } from "./_components/ToastBusDemo"
+
+# Toast Bus
+
+Notifications need a home outside the page flow. They also need a lifetime that does not depend on the button that created them. This demo keeps the list and the timers in one small bus and renders the rows into a host at the end of the body.
+
+## What this demo shows
+
+- `ToastBus` owns a `State<Toast[]>` and a timer per toast.
+- `create` appends a toast and drops the oldest one at four.
+- `pause` stores the remaining time on `mouseenter`.
+- `resume` starts a new timer from the stored time on `mouseleave`.
+- `this.inflator.inflate(...)` builds the host once and appends it to `document.body`.
+- `this.disposal` clears every timer and removes the host.
+
+## Live demo
+
+<DemoPanel title="Toast Bus" render={() => <ToastBusDemo />} />
+
+## How it works
+
+1. Each button calls `bus.create(kind, message)`.
+2. `create` trims the list to four, mounts a row and starts a four second timer.
+3. The row handlers call `bus.pause` and `bus.resume` on hover.
+4. The close button calls `bus.dismiss`, which clears the timer and removes the row.
+5. `this.disposal` calls `bus.dispose()` and removes the host element.
+
+## Code
+
+```tsx title="ToastBusDemo.tsx" source="./_components/ToastBusDemo.tsx"
+```
+
+## Breakdown
+
+### The bus owns time
+
+A toast is data plus a timer, not a component with its own effect. `ToastBus` keeps `timers`, `deadlines` and `remaining` maps keyed by toast id. The auto timer and the close button both call `dismiss`.
+
+### Hover freezes the deadline
+
+`pause` computes `deadline - Date.now()` and stores that value. `resume` starts a new timeout with the stored value. The toast does not lose its place and does not restart from four seconds.
+
+### The host is outside the demo stage
+
+The host is inflated once and appended to `document.body`. Each row is a separate inflated view. `this.disposal` removes the host and clears the timers, so a route change does not leave a toast behind.
+
+## Try it
+
+- Change the duration to two seconds.
+- Add an "info" kind and a matching border color.
+- Pause all timers while the pointer is over the host.
+- Keep a maximum of two toasts.
+- Add a progress bar bound to the remaining time.
+
+## Related
+
+- [Todo](./todo.mdx)
+- [Conditional Mounting](../../learn/guides/conditional-mounting.md)
+- [Error Handling](../../learn/guides/error.md)

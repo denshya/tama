@@ -1,0 +1,68 @@
+---
+title: Dropdown
+sidebar_label: Dropdown
+sidebar_position: 32
+description: Two menu buttons that own their open state and follow the menu keyboard pattern.
+---
+
+import { DemoPanel } from "./_components/DemoPanel"
+import { DropdownDemo } from "./_components/DropdownDemo"
+
+# Dropdown
+
+A menu button looks small. It still needs an open state, focus movement and a close path for users who click elsewhere. This demo gives each menu its own state and document listeners.
+
+## What this demo shows
+
+- `State(false)` holds the open state of each `Dropdown`.
+- `mounted={open}` toggles the absolutely positioned menu inside a relative wrapper.
+- `aria-haspopup`, `aria-expanded`, `role="menu"` and `role="menuitem"` describe the control.
+- ArrowDown opens the menu and focuses the first item.
+- ArrowUp, ArrowDown and Enter move focus and select.
+- The document `pointerdown` and `keydown` listeners close on outside click and Escape.
+
+## Live demo
+
+<DemoPanel title="Dropdown" render={() => <DropdownDemo />} />
+
+## How it works
+
+1. Each `Dropdown` creates its own `open` and `selected` states.
+2. A trigger click while closed or ArrowDown calls `show`, which sets `open` and focuses an item.
+3. `mounted={open}` swaps the menu between a comment placeholder and the element.
+4. The menu keydown handler reads `document.activeElement` and wraps the index.
+5. Enter calls `click()` on the focused item, and `select` writes `selected`.
+6. `close` removes the document listeners and returns focus to the trigger.
+
+## Code
+
+```tsx title="DropdownDemo.tsx" source="./_components/DropdownDemo.tsx"
+```
+
+## Breakdown
+
+### Open state is local
+
+`Dropdown` is a function component, so each call creates one `open` and one `selected`. The two instances on the page do not share a store, a context or an id. A selection in one menu does not change the other.
+
+### The menu stays in the wrapper
+
+The menu is a child of `.demo-dropdown__field`, which has `position: relative`. Its own `position: absolute` keeps it next to the trigger and inside the demo panel. `mounted` removes it from the flow while it is closed.
+
+### Keyboard and pointer share one path
+
+A pointer click calls `select`. Enter calls `click()` on the focused item, which reaches the same handler. Outside clicks and Escape call `close`. There is one close path for focus restoration and listener cleanup.
+
+## Try it
+
+- Select an item in each menu and compare the two values.
+- Add Home and End key handling.
+- Add a check mark for the selected item.
+- Keep the menu open after a mouse selection.
+- Add a third dropdown with a disabled item.
+
+## Related
+
+- [Conditional Mounting](../../learn/guides/conditional-mounting.md)
+- [Component API](../../learn/unwinding/component-api.md)
+- [Todo](./todo.mdx)

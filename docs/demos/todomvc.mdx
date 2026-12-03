@@ -1,0 +1,74 @@
+---
+title: TodoMVC
+sidebar_label: TodoMVC
+sidebar_position: 55
+description: The full TodoMVC flow uses StateArray, per-item State fields and one filter state.
+---
+
+import { DemoPanel } from "./_components/DemoPanel"
+import { TodoMvcDemo } from "./_components/TodoMvcDemo"
+
+# TodoMVC
+
+TodoMVC is a complete todo app in one file. This demo adds editing and toggle all to the basic Todo page. Each item keeps its title and done flag in a `State`.
+
+## What this demo shows
+
+- `StateArray<Todo>` holds the list. `push` and `splice` change it.
+- Each `Todo` owns a `State<string>` title and a `State<boolean>` done flag.
+- `editingId` and `editDraft` manage one edit row at a time.
+- A double click opens the editor. Enter and blur commit. Escape cancels.
+- `remaining` counts active items. `allDone` and `hasCompleted` derive from it.
+- The filter is a `State<"all" | "active" | "completed">` and a root class.
+
+## Live demo
+
+<DemoPanel title="TodoMVC" render={() => <TodoMvcDemo />} />
+
+## How it works
+
+1. The composer form pushes a new `Todo` and clears `newTitle`.
+2. The checkbox writes `todo.done`, then `recount` updates `remaining`.
+3. A double click copies the title into `editDraft` and writes the id into `editingId`.
+4. The edit input receives focus from its ref callback. Enter and blur call `commit`. Escape calls `cancel`.
+5. `toggleAll` writes every done flag from the current `allDone` value.
+6. `clearCompleted` removes done rows and recounts.
+
+## Code
+
+```tsx title="TodoMvcDemo.tsx" source="./_components/TodoMvcDemo.tsx"
+```
+
+## Breakdown
+
+### One model per row
+
+`Todo` owns its title and done state. The row view only reads them. Editing lives in one `editingId` state and one draft, so the list does not need an editing flag on every row.
+
+### Editing is commit or cancel
+
+The draft is a local copy. Enter and blur write it into `todo.title`. Escape drops it. An empty commit removes the row, which matches TodoMVC behavior.
+
+### The footer counts
+
+`remaining` is the only counted value. `recount` runs at each mutation boundary. `total`, `allDone` and `hasCompleted` derive from it. No second count can drift.
+
+### The filter is presentation
+
+The filter sets a root class. CSS hides rows that do not match. The list array does not change, so row state and focus stay in place.
+
+## Try it
+
+- Start with a different set of todos.
+- Keep the draft after Escape.
+- Add a count of completed items.
+- Replace the CSS filter with a filtered `StateArray`.
+- Move `recount` into a store class.
+- Add a keyboard shortcut that focuses the new-todo field.
+
+## Related
+
+- [Todo](./todo.mdx)
+- [List Rendering](../../learn/guides/list-rendering.md)
+- [Forms](../../learn/how-to-use/forms.md)
+- [TodoMVC](https://todomvc.com/)

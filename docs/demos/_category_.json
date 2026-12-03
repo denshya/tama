@@ -1,4 +1,6 @@
 {
   "label": "Demos",
-  "position": 4
+  "position": 4,
+  "sidebar_count": 23,
+  "sidebar_limit": 10
 }

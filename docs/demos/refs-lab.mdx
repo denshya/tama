@@ -1,0 +1,68 @@
+---
+title: Refs Lab
+sidebar_label: Refs Lab
+sidebar_position: 42
+description: Four callback refs for focus, scroll, measurement and a native dialog.
+---
+
+import { DemoPanel } from "./_components/DemoPanel"
+import { RefsLabDemo } from "./_components/RefsLabDemo"
+
+# Refs Lab
+
+Tama gives a callback ref the real DOM node during inflation. The ref stores the node. Later handlers use it for focus, scroll, measurement or a browser API. This page shows four small uses and the cleanup rules that go with them.
+
+## What this demo shows
+
+- A callback ref stores an input node, and a button calls `focus` and `select`.
+- A list ref exposes `scrollTo` and `scrollHeight`.
+- A `ResizeObserver` on a resizable box writes width and height states.
+- A `dialog` ref enables `showModal` and `close` calls.
+- `this.disposal` disconnects the observer and removes the dialog listener.
+
+## Live demo
+
+<DemoPanel title="Refs Lab" render={() => <RefsLabDemo />} />
+
+## How it works
+
+1. `focusInput` calls `focus` and `select` on the stored input.
+2. `scrollToLast` reads `list.scrollHeight` and calls `scrollTo`.
+3. The `measure` callback creates a `ResizeObserver`, observes the box and writes `contentRect` values.
+4. The observer disconnects in `this.disposal.add`.
+5. The dialog ref adds a `close` listener that updates the status text.
+6. `openDialog` calls `showModal`. The native top layer handles the backdrop and Escape.
+
+## Code
+
+```tsx title="RefsLabDemo.tsx" source="./_components/RefsLabDemo.tsx"
+```
+
+## Breakdown
+
+### Callback refs run during inflation
+
+The callbacks run while the view is inflated and receive the element. The demo keeps the node in a local variable. Cleanup lives in `this.disposal`, because the ref callback is not called again when the node leaves.
+
+### Measurement is live
+
+`ResizeObserver` reports the content box after layout and on every resize. The box uses `resize: both`, so a corner drag changes the reported size. Width and height are separate states, so each text node updates on its own.
+
+### The dialog is native
+
+`showModal` moves the dialog to the top layer and blocks the page behind it. Escape closes it and fires `close`. The demo does not build a portal or a focus trap, because the browser already provides both for a modal dialog.
+
+## Try it
+
+- Press Focus input and type.
+- Scroll the list by hand, then press Scroll to last.
+- Drag the corner of the measure box.
+- Open the dialog and close it with Escape.
+- Remove `observer.disconnect()` and describe the leak.
+- Replace the callback refs with `Tama.Ref` instances.
+
+## Related
+
+- [Counter](./counter.mdx)
+- [Component API](../../learn/unwinding/component-api.md)
+- [Component Ref passing](../../learn/guides/component-ref-passing.md)

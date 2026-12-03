@@ -1,0 +1,73 @@
+---
+title: Micro Frontend
+sidebar_label: Micro Frontend
+sidebar_position: 79
+description: Three small apps on one page, with one explicit shared state.
+---
+
+import { DemoPanel } from "./_components/DemoPanel"
+import { MicroFrontendDemo } from "./_components/MicroFrontendDemo"
+
+# Micro Frontend
+
+Three apps share a page with no root provider. The Tama app uses `State`, the plain app uses `addEventListener` and the store app renders by hand. One `State<string>` is passed to all three on purpose.
+
+## What this demo shows
+
+- `MicroFrontendDemo` owns three containers and one shared `State<string>`.
+- The Tama app binds the shared state and a local `State<number>`.
+- The plain DOM app creates nodes, adds a click listener and subscribes to the shared state.
+- The store app uses a small class with `get`, `set` and `subscribe` plus a manual `render`.
+- Each mount function returns its own cleanup.
+- `this.disposal` runs all three cleanup functions at teardown.
+
+## Live demo
+
+<DemoPanel title="Micro Frontend" render={() => <MicroFrontendDemo />} />
+
+## How it works
+
+1. `session` is the only shared value. The input binds to it with `value={session}`.
+2. A ref on each container queues a microtask after the children inflate.
+3. `mountTamaWidget` inflates a Tama counter and appends the view.
+4. `mountPlainWidget` builds DOM by hand and adds its own click listener.
+5. `mountStoreWidget` subscribes a render function to a tiny store.
+6. Each cleanup removes listeners, subscriptions and nodes. The parent registers each one with `this.disposal`.
+
+## Code
+
+```tsx title="MicroFrontendDemo.tsx" source="./_components/MicroFrontendDemo.tsx"
+```
+
+## Breakdown
+
+### Rootless composition
+
+No root provider wraps the page. Each app receives a container and mounts itself. Tama is one of three mount styles, not the owner of the page.
+
+### Sharing is explicit
+
+The session state is passed as an argument. The apps do not read a global. Remove that argument and each app still mounts, while the shared label has no source.
+
+### Local values stay local
+
+Each app owns its count. Clicking one button changes one output. The shared state is the only channel that crosses a boundary.
+
+### Cleanup belongs to the app
+
+Each mount function returns the function that undoes its work. The parent does not know whether the app used a timer, a listener or a subscription. It only calls the returned function.
+
+## Try it
+
+- Add a fourth app in another style, such as a canvas counter.
+- Give two apps the same local `State` and watch both update.
+- Move one mount call into a `setTimeout` and keep the cleanup correct.
+- Replace the shared `State` with a plain object that has `get` and `subscribe`.
+- Mount the same app twice and confirm that the local counts are separate.
+
+## Related
+
+- [Rootless Widgets](./rootless-widgets.mdx)
+- [Any Observable](./any-observable.mdx)
+- [Top Level](../../learn/guides/top-level.md)
+- [Building Apps](../../learn/how-to-use/building-apps.md)

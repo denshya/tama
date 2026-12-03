@@ -1,0 +1,73 @@
+---
+title: Error Boundary
+sidebar_label: Error Boundary
+sidebar_position: 47
+description: A boundary catches a child failure, swaps in a fallback and restores the child on Retry.
+---
+
+import { DemoPanel } from "./_components/DemoPanel"
+import { ErrorBoundaryDemo } from "./_components/ErrorBoundaryDemo"
+
+# Error Boundary
+
+A failed child should not remove the whole page. This demo isolates one child in a boundary, shows a fallback and proves that the parent and a sibling stay mounted.
+
+## What this demo shows
+
+- `FailingChild` throws on its first attempt.
+- `Boundary` subscribes to its subtree with `this.tree.catch`.
+- The catch handler writes the message to a `State`.
+- `this.view.set(fallback())` replaces only the boundary view.
+- Retry mounts a fresh child view through `this.view.set(...)`.
+- The sibling counter keeps its value through the failure.
+
+## Live demo
+
+<DemoPanel title="Error Boundary" render={() => <ErrorBoundaryDemo />} />
+
+## How it works
+
+1. `Boundary` registers `this.tree.catch` before it returns a child view.
+2. Tama inflates `FailingChild`. The child throws on attempt 0.
+3. Tama catches the failure at the child and bubbles it to the boundary tree.
+4. The handler stores the message and queues a microtask.
+5. The microtask sets the fallback view after the boundary mounts.
+6. Retry builds a new child with attempt 1, and the child renders.
+
+## Code
+
+```tsx title="ErrorBoundaryDemo.tsx" source="./_components/ErrorBoundaryDemo.tsx"
+```
+
+## Breakdown
+
+### The catch covers a subtree
+
+`this.tree.catch` observes errors from descendants. The handler belongs to the boundary, so the rest of the page has no error path. The fallback is the visible result.
+
+### Why the microtask
+
+The boundary view subscription attaches after the first inflation pass. A `this.view.set(...)` call inside the catch would run before that subscription. The demo defers the swap with `queueMicrotask`, so the fallback reaches the mounted boundary.
+
+### Retry mounts a fresh child
+
+Retry does not repair the failed component. It sets `attempt` to 1 and asks the boundary for a new child view. The old child is gone, and the new child renders on its own.
+
+### The sibling proves isolation
+
+The sibling counter is a separate component with its own `State`. It keeps its value and its listeners while the boundary swaps views.
+
+## Try it
+
+- Make the child fail on every attempt and watch the fallback return.
+- Show the attempt number in the fallback.
+- Add a second failing child in the same boundary.
+- Catch only a specific error type and rethrow the rest.
+- Move the sibling inside the boundary and compare the result.
+
+## Related
+
+- [Error Handling](../../learn/guides/error.md)
+- [Fault Tolerance](../../learn/unwinding/fault-tolerance.md)
+- [Changing Views](../../learn/guides/changing-views.md)
+- [Async Generator](./async-generator.mdx)

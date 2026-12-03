@@ -1,0 +1,79 @@
+---
+title: State Derivation Lab
+sidebar_label: State Derivation Lab
+sidebar_position: 67
+description: Live derivations with to, combine, f, property access and is, next to a frozen snapshot.
+---
+
+import { DemoPanel } from "./_components/DemoPanel"
+import { StateDerivationLabDemo } from "./_components/StateDerivationLabDemo"
+
+# State Derivation Lab
+
+A derived value should come from its source, not from a second copy. Tama gives each derivation a live state object.
+This demo builds names, initials, a greeting, a parity flag and a nested property from smaller states.
+
+## What this demo shows
+
+- `state.to(fn)` creates a live fork for one value.
+- `State.combine([a, b], fn)` creates a state from several sources.
+- `State.f` builds a string template from live values.
+- `state.$.label` binds one property of a nested object and updates the object.
+- `state.is(fn)` creates a boolean flag that binds like a state.
+- A plain `state.get()` string snapshot stays frozen after the first read.
+
+## Live demo
+
+<DemoPanel title="State Derivation Lab" render={() => <StateDerivationLabDemo />} />
+
+## How it works
+
+1. `first` and `last` are writable states. Each input binds one of them.
+2. `fullName` combines both states with a formatter. `initials` combines the same pair.
+3. `greeting` embeds `fullName` in a `State.f` template.
+4. `counter` feeds `parity` through `to` and `isEven` through `is`.
+5. `profile.$.label` is a property state. The input writes it into the nested object.
+6. `initialFullName` is a plain string from `fullName.get()`. It never updates.
+
+## Code
+
+```tsx title="StateDerivationLabDemo.tsx" source="./_components/StateDerivationLabDemo.tsx"
+```
+
+## Breakdown
+
+### Derive, do not duplicate
+
+`fullName` and `initials` read `first` and `last` directly. Neither keeps a copy that a handler must refresh. Edit a name and every live row updates in the same pass.
+
+### Forks are lazy
+
+`to` creates a new state and attaches it to the source only while it has observers. A fork bound to a DOM node stays attached while the node lives. When the last observer leaves, the fork detaches. A later `get()` reads a fresh value from the source, but the fork no longer pushes updates to anyone.
+
+### `$` updates the object
+
+`profile.$.label` is not a copy. It is a state for one property. Writing it updates the object and notifies `profile`. The JSON beside the input shows the update.
+
+### `is` is a predicate
+
+`counter.is(value => value % 2 === 0)` returns a small boolean flag. It has `get` and `subscribe`, so it binds like a state. Use `to` when you need a value and `is` when you need a flag.
+
+### Snapshots do not update
+
+`initialFullName` is a string copied once. It is useful for a baseline or a log entry. It is not a derivation. The dashed row in the demo keeps that difference visible.
+
+## Try it
+
+- Add a third name part and include it in `fullName`.
+- Show the length of `fullName` with `to`.
+- Replace `State.f` with `State.combine` and compare the code.
+- Bind `profile.$.version` to a second input.
+- Use the `isEven` flag in a class name with `State.combine`.
+- Log the first and last name to a `StateArray` and watch the snapshot stay still.
+
+## Related
+
+- [Counter](./counter.mdx)
+- [Temperature Converter](./temperature-converter.mdx)
+- [Reactivity](../../learn/unwinding/reactivity.md)
+- [List Rendering](../../learn/guides/list-rendering.md)

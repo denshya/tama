@@ -1,0 +1,76 @@
+---
+title: Search Debounce
+sidebar_label: Search Debounce
+sidebar_position: 38
+description: A debounced search with canceled requests and explicit idle, loading, results, empty and error states.
+---
+
+import { DemoPanel } from "./_components/DemoPanel"
+import { SearchDebounceDemo } from "./_components/SearchDebounceDemo"
+
+# Search Debounce
+
+A search field fires on every key.
+Two rules control it: wait for a pause and ignore answers to old queries.
+This demo shows both rules with a fake search and a clear state model.
+
+## What this demo shows
+
+- A 300 ms debounce uses `setTimeout` and `clearTimeout`.
+- A request id ignores the result of an older query.
+- One `State<SearchResult>` holds idle, loading, results, empty and error.
+- The results carry the query that produced them.
+- A fail toggle produces one error on the next search.
+- `this.disposal` clears both timers and invalidates the last request.
+
+## Live demo
+
+<DemoPanel title="Search Debounce" render={() => <SearchDebounceDemo />} />
+
+## How it works
+
+1. The input handler reads the field and calls `schedule`.
+2. `schedule` clears both timers and increments `requestId`. An empty query returns to idle.
+3. A 300 ms timer calls `run` with the current id.
+4. `run` writes the loading state and starts a 500 ms fake request.
+5. The request checks its id against `requestId`. A stale id returns without a write.
+6. The failure toggle swaps the next result for an error and resets itself.
+
+## Code
+
+```tsx title="SearchDebounceDemo.tsx" source="./_components/SearchDebounceDemo.tsx"
+```
+
+## Breakdown
+
+### Debounce and cancellation solve different problems
+
+The debounce delays a request until typing pauses. The request id ignores a result that is already scheduled. One control cannot replace the other. Together they keep only the latest query visible.
+
+### One state holds the whole view
+
+The union makes invalid combinations hard to express. A loading state always has a query. A result always has items. An error always has a message. The view switches on `kind` and returns one branch.
+
+### The failure toggle is one shot
+
+The request reads `failNext` at completion time. It resets the flag before it writes the error. The next search runs normally. The checkbox follows the same state through its binding.
+
+### Cleanup covers the pending work
+
+Disposal clears the debounce timer and the request timer. It also increments `requestId`. A callback that survives teardown cannot write to the state.
+
+## Try it
+
+- Change the debounce to 1000 ms.
+- Keep the old results visible while the next query loads.
+- Show elapsed time for the fake request.
+- Add a category field to each catalog item.
+- Replace the fake timer with `fetch` and an `AbortController`.
+- Move the state union into a small store class.
+
+## Related
+
+- [Temperature Converter](./temperature-converter.mdx)
+- [Forms](../../learn/how-to-use/forms.md)
+- [Component API](../../learn/unwinding/component-api.md)
+- [Reactivity](../../learn/unwinding/reactivity.md)

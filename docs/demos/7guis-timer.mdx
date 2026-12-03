@@ -1,0 +1,70 @@
+---
+title: Timer
+sidebar_label: Timer
+sidebar_position: 21
+description: A timer process that runs beside user input and cleans up through the component disposal.
+---
+
+import { DemoPanel } from "./_components/DemoPanel"
+import { TimerDemo } from "./_components/TimerDemo"
+
+# Timer
+
+Timer is a 7GUIs task about a process that runs at the same time as user input. The demo keeps the clock in `State`, derives the gauge and owns the interval through `this.disposal`.
+
+## What this demo shows
+
+- A range and a number input share `durationText`.
+- `duration` is a `to` projection that parses and clamps the text.
+- A `setInterval` tick writes `elapsed`.
+- `progress` combines elapsed and duration for the gauge.
+- A duration subscription stops or restarts the timer.
+- `this.disposal.add` clears the interval at teardown.
+
+## Live demo
+
+<DemoPanel title="Timer" render={() => <TimerDemo />} />
+
+## How it works
+
+1. Both duration inputs bind to `durationText`.
+2. `durationText.to(parseDuration)` derives the numeric limit.
+3. `start` records `performance.now()` and installs the interval.
+4. `tick` adds the delta to `elapsed` and stops at the limit.
+5. The duration subscription stops the timer when the limit drops and starts it when the limit rises.
+6. Reset writes zero and clears the interval.
+
+## Code
+
+```tsx title="TimerDemo.tsx" source="./_components/TimerDemo.tsx"
+```
+
+## Breakdown
+
+### One text state for two controls
+
+The range and the number input bind to the same `State<string>`. A slider move writes the text. A typed value writes the text. Each control reads the other write through the binding, so the two stay in sync without an effect.
+
+### The tick owns the clock
+
+`start` records a timestamp and installs the interval. Each tick reads the current time, computes the delta and adds it to `elapsed`. This keeps the readout close to real time even when a tick arrives late.
+
+### Handle duration changes in one place
+
+A subscription on `duration` compares the limit with `elapsed`. If the limit is still ahead, the timer runs. If the limit is behind, the timer stops. Raising the limit after a stop starts the timer again. The rule lives in one callback and the tick does not repeat it.
+
+## Try it
+
+- Set the duration to 2 seconds and let the timer finish.
+- Raise the duration after it stops.
+- Lower the duration below the elapsed time while it runs.
+- Reset while the timer runs.
+- Change the tick to 50ms.
+- Show minutes and seconds.
+
+## Related
+
+- [Counter](./counter.mdx)
+- [Reactivity](../../learn/unwinding/reactivity.md)
+- [Component API](../../learn/unwinding/component-api.md)
+- [7GUIs: Timer](https://eugenkiss.github.io/7guis/tasks#timer)

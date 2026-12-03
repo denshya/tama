@@ -1,0 +1,68 @@
+---
+title: Tabs
+sidebar_label: Tabs
+sidebar_position: 28
+description: One active tab state, a roving tab index and panels that mount only while selected.
+---
+
+import { DemoPanel } from "./_components/DemoPanel"
+import { TabsDemo } from "./_components/TabsDemo"
+
+# Tabs
+
+Tabs need three things: one active value, a keyboard model and panels that exist only when selected. This demo keeps all three explicit.
+
+## What this demo shows
+
+- `active` is one `State<TabId>`.
+- `aria-selected` and `tabIndex` derive from `active`.
+- ArrowLeft, ArrowRight, Home and End move focus and selection.
+- The panel area is a conditional child, so only the active panel mounts.
+- A counter inside the Usage panel starts again after a round trip.
+- `role="tab"`, `role="tabpanel"` and `aria-controls` connect the parts.
+
+## Live demo
+
+<DemoPanel title="Tabs" render={() => <TabsDemo />} />
+
+## How it works
+
+1. The tab records live in a const array. The `TabId` type comes from that array.
+2. The tablist `keydown` handler maps each supported key to the next index.
+3. The handler writes `active` and calls `focus()` on the next tab button.
+4. Each tab binds `aria-selected` and `tabIndex` with `active.to(...)`.
+5. The panel area renders the active panel through `active.to(...)`.
+6. When the panel changes, the old panel leaves the DOM and its counter state goes with it.
+
+## Code
+
+```tsx title="TabsDemo.tsx" source="./_components/TabsDemo.tsx"
+```
+
+## Breakdown
+
+### One state drives the tablist
+
+No tab owns a selected flag. Every visual and accessible property reads `active`. A click and a key press write the same state.
+
+### Keyboard support is a small function
+
+The handler works on the tab order. Arrow keys wrap at the ends. Home and End jump to the first and last tab. The handler calls `preventDefault` only for keys it handles.
+
+### Unmounting resets panel state
+
+The panel is a conditional child, not a hidden element. The counter is an arrow component with its own `State`. When the panel leaves, the component leaves. When it returns, the counter starts at zero.
+
+## Try it
+
+- Add a fourth tab.
+- Keep every panel mounted with `mounted={...}` instead and compare the counter value.
+- Add `aria-orientation="vertical"` and support ArrowUp and ArrowDown.
+- Move the tab state into a store class and pass it in.
+- Preselect a tab from the URL hash.
+
+## Related
+
+- [Accordion](./accordion.mdx)
+- [Conditional Mounting](../../learn/guides/conditional-mounting.md)
+- [Component API](../../learn/unwinding/component-api.md)

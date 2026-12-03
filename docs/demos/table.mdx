@@ -1,0 +1,76 @@
+---
+title: Table
+sidebar_label: Table
+sidebar_position: 36
+description: A sortable table with a filter and three-row pages derived from State.combine.
+---
+
+import { DemoPanel } from "./_components/DemoPanel"
+import { TableDemo } from "./_components/TableDemo"
+
+# Table
+
+A table adds three controls to a list: sort, filter and page.
+Each control changes the same pipeline.
+This demo builds that pipeline from `State.combine` and binds the result to the DOM.
+
+## What this demo shows
+
+- A plain `State<Row[]>` holds every row.
+- `State.combine` filters by name or role.
+- A second `State.combine` sorts on the active column and direction.
+- Each header button toggles the sort. A derived binding writes `aria-sort`.
+- `pageCount` derives from the sorted length. `currentPage` clamps the page state.
+- The body renders only the rows of the current page.
+
+## Live demo
+
+<DemoPanel title="Table" render={() => <TableDemo />} />
+
+## How it works
+
+1. `rows` holds the full data set. The filter input binds `filter` two ways.
+2. `filtered` combines `rows` and `filter`. The match checks the name and the role.
+3. `sorted` combines `filtered`, `sortKey` and `sortDir`. It copies the array before `sort` runs.
+4. `toggleSort` flips the direction on the active column. A new column starts ascending.
+5. `pageCount` rounds the sorted length up. `currentPage` clamps the page state to the last page.
+6. `visible` slices three rows from `currentPage`. A small `StateArray` follows it, and the footer binds the page count.
+
+## Code
+
+```tsx title="TableDemo.tsx" source="./_components/TableDemo.tsx"
+```
+
+## Breakdown
+
+### One pipeline
+
+Each control feeds the next derived state. The filter never writes to `rows`. The sort never writes to `filtered`. The page never writes to `sorted`. That order makes the result predictable and easy to test.
+
+### Page state is an input
+
+`page` stores the requested page. `currentPage` clamps it to the page count. When a filter shrinks the data set, the old page value can point past the end. The clamp keeps the table valid without an effect.
+
+### Headers own the sort
+
+A header click calls one function. The same key flips the direction. A new key starts at ascending. `aria-sort` is a derived attribute, so assistive technology reads the same state as the marker.
+
+### The filter resets the page
+
+The input handler writes `page` to 0. The two-way binding owns the filter text. The handler owns the page reset. Each control has one owner.
+
+## Try it
+
+- Change the page size to five.
+- Add a department column.
+- Add a second sort key for ties.
+- Format the score with one decimal.
+- Add First and Last page buttons.
+- Show the result range, such as "4 to 6 of 7".
+
+## Related
+
+- [List CRUD](./list-crud.mdx)
+- [Todo](./todo.mdx)
+- [List Rendering](../../learn/guides/list-rendering.md)
+- [Performance](../../learn/guides/performance.md)

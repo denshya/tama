@@ -1,0 +1,74 @@
+---
+title: Hacker News
+sidebar_label: Hacker News
+sidebar_position: 57
+description: A fake feed with a detail view, simulated latency and explicit loading, error and empty states.
+---
+
+import { DemoPanel } from "./_components/DemoPanel"
+import { HackerNewsDemo } from "./_components/HackerNewsDemo"
+
+# Hacker News
+
+A feed and a detail view look like two pages. Here they are two states: the current view and the selected story. The data stays local and a timer simulates the request delay.
+
+## What this demo shows
+
+- `State<"list" | "detail">` selects the view.
+- `selectedId` picks a story. `selectedId.to(...)` resolves it.
+- `StateArray<Story>` and `StateArray<Comment>` hold the data.
+- A request sequence drops stale replies from the fake request.
+- Loading, error and empty states are separate bindings.
+- `this.disposal` clears the timer and the view subscription.
+
+## Live demo
+
+<DemoPanel title="Hacker News" render={() => <HackerNewsDemo />} />
+
+## How it works
+
+1. `loadStories` cancels the pending timer, sets loading and schedules a fake reply.
+2. The reply checks its request number. A stale reply does nothing.
+3. `openStory` selects the id, switches the view and loads its comments.
+4. The `view` subscription clears the selection and cancels work when the view returns to the list.
+5. `refresh` re-runs the request for the current view.
+6. The two checkboxes make the failure and empty states reachable.
+
+## Code
+
+```tsx title="HackerNewsDemo.tsx" source="./_components/HackerNewsDemo.tsx"
+```
+
+## Breakdown
+
+### Fake requests still cancel
+
+The timer is not the only concern. A reply can arrive after a newer request. Each request captures a sequence number. When it fires, a mismatch drops the reply.
+
+### Two views, one state
+
+Both sections stay in the tree. `mounted` removes the inactive section from the DOM. The detail section reads the selected story through a derived state.
+
+### Empty is not loading
+
+An empty list is a ready state with zero rows. It gets its own binding, so the loading text does not flash after the reply. The same rule applies to comments.
+
+### Cleanup lives in the component
+
+`HackerNewsDemo` is a function component. `this.disposal` owns the timer and the view subscription. Component teardown clears both.
+
+## Try it
+
+- Add a story with a deeper comment thread.
+- Show the story link in the detail view.
+- Keep the list mounted while the detail is open.
+- Add a score sort.
+- Replace the timer with `fetch` and an `AbortController`.
+- Show a retry count next to the error.
+
+## Related
+
+- [List Rendering](../../learn/guides/list-rendering.md)
+- [Async views](../../learn/guides/async-views.md)
+- [Component API](../../learn/unwinding/component-api.md)
+- [Hacker News](https://news.ycombinator.com/)

@@ -1,0 +1,70 @@
+---
+title: View Transitions
+sidebar_label: View Transitions
+sidebar_position: 74
+description: A list reorder and a dialog that use document.startViewTransition with a direct fallback.
+---
+
+import { DemoPanel } from "./_components/DemoPanel"
+import { ViewTransitionsDemo } from "./_components/ViewTransitionsDemo"
+
+# View Transitions
+
+The browser View Transitions API captures the old frame, runs one state change and captures the new frame. Tama does not need a special transition API for this. The state write happens inside the callback.
+This demo reorders a list and opens a dialog with the native call, then offers a forced fallback path.
+
+## What this demo shows
+
+- `document.startViewTransition` wraps the state write for list reorder and dialog open or close.
+- `StateArray` reorders build a new array and call `rows.set(next)`.
+- Each row has a unique `view-transition-name` derived from its id.
+- The dialog uses an overlay inside the demo and a `mounted` binding.
+- A browser without the API runs the same update directly.
+- The Fallback toggle forces the direct path in a browser that supports the API.
+
+## Live demo
+
+<DemoPanel title="View Transitions" render={() => <ViewTransitionsDemo />} />
+
+## How it works
+
+1. `transition(update)` checks the API, the support flag and the fallback toggle.
+2. If the API exists, `startViewTransition` captures the old frame and calls `update`.
+3. Rotate and reverse build a new array. `rows.set` updates the list inside the callback.
+4. Open and close write `dialogOpen`. The `mounted` binding adds or removes the overlay.
+5. The Escape key calls the same close path. The demo removes the listener through `this.disposal`.
+6. Without the API, `update()` runs directly.
+
+## Code
+
+```tsx title="ViewTransitionsDemo.tsx" source="./_components/ViewTransitionsDemo.tsx"
+```
+
+## Breakdown
+
+### One state change per callback
+
+Keep the callback small. It should change the DOM and return. The browser takes the before and after snapshots around that change. A long callback delays the new frame.
+
+### Unique names make rows move
+
+`view-transition-name` must be unique in the document. The demo derives one name from each row id. The dialog uses a constant name because only one dialog exists. Duplicate row ids would produce duplicate names and a broken snapshot.
+
+### The fallback is the same update
+
+The fallback path does not fake the animation. It applies the same state change with no transition wrapper. The demo still works. The status line shows which mode is active.
+
+## Try it
+
+- Press Reverse with the API available and watch the rows cross.
+- Enable Fallback and press Reverse again. Compare the motion.
+- Open the dialog and press Escape.
+- Add a third action that inserts a row inside `transition`.
+- Give two rows the same id and observe the browser warning.
+- Move the dialog into a portal and keep the same view transition name.
+
+## Related
+
+- [View Transitions guide](../../learn/guides/view-transitions.md)
+- [Changing Views](../../learn/guides/changing-views.md)
+- [List Rendering](../../learn/guides/list-rendering.md)

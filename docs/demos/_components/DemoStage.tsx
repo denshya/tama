@@ -15,6 +15,23 @@ const fallback = () => (
 )
 
 /**
+ * Releases bindings and component disposals under a detached demo view.
+ *
+ * The stage removes the view outside the page component tree, so the normal
+ * release walk does not see it. Walking the subtree keeps timers and listeners
+ * owned by the demo from outliving the stage.
+ */
+const release = (value: unknown): void => {
+  if (value instanceof Node) {
+    WebInflator.dispose(value)
+    for (const child of Array.from(value.childNodes)) release(child)
+    if (typeof (value as ChildNode).remove === "function") (value as ChildNode).remove()
+    return
+  }
+  if (value != null && typeof value === "object") WebInflator.dispose(value)
+}
+
+/**
  * Mounts a live demo in the browser.
  *
  * A serializer may call the factory without a component instance, so the
@@ -36,7 +53,7 @@ export function DemoStage(this: Tama.Component, props: DemoStageProps) {
       node.replaceChildren(view as Node)
 
       component.disposal.add(() => {
-        if (view instanceof Node) view.remove()
+        release(view)
       })
     })
   }

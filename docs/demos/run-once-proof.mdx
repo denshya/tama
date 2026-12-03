@@ -1,0 +1,69 @@
+---
+title: Run Once Proof
+sidebar_label: Run Once Proof
+sidebar_position: 11
+description: A mutation counter shows that state changes patch the DOM without rerunning the component body.
+---
+
+import { DemoPanel } from "./_components/DemoPanel"
+import { RunOnceProofDemo } from "./_components/RunOnceProofDemo"
+
+# Run Once Proof
+
+A Tama component body runs one time. State changes update the DOM nodes that read the state.
+This demo measures both sides and keeps the body counter at `1` while the mutation count grows.
+
+## What this demo shows
+
+- A file-local `bodyRuns` counter increments at the top of the component body and stays at `1`.
+- A `State<number>` holds the visible count.
+- A `MutationObserver` watches only the counter subtree.
+- The mutation total renders outside the observed subtree.
+- The `+1`, `+10` and Reset buttons write the same state.
+- `this.disposal.add` disconnects the observer at teardown.
+
+## Live demo
+
+<DemoPanel title="Run Once Proof" render={() => <RunOnceProofDemo />} />
+
+## How it works
+
+1. The component body increments `bodyRuns` and renders it as plain text.
+2. `count` starts at `0` and binds to the big number.
+3. The `ref` callback creates a `MutationObserver` and registers a disconnect with `this.disposal`.
+4. A microtask starts the observer after the first inflation, so the initial text insert is not counted.
+5. A click calls `count.set(...)`. The span text changes and the observer records the patch.
+6. The observer writes `mutations`. That text lives outside the observed node, so it does not feed back.
+
+## Code
+
+```tsx title="RunOnceProofDemo.tsx" source="./_components/RunOnceProofDemo.tsx"
+```
+
+## Breakdown
+
+### The body is not a render function
+
+`RunOnceProofDemo` is a function component. Tama calls it during inflation. The click handlers close over `count`, and the binding updates the existing text node. There is no hook and no second call.
+
+### The observer measures patches
+
+The observer watches `childList` and `characterData` under the counter box. A state write updates the text node value, which shows up as a `characterData` record. The button elements do not change, so they add no records.
+
+### The readout stays outside
+
+The mutation total is a second binding in a sibling box. If it lived inside the observed subtree, each readout update would create another record and the count would grow on its own.
+
+## Try it
+
+- Click `+1` ten times and compare body runs with DOM mutations.
+- Press Reset while the count is already `0`. Check whether the text write records a mutation.
+- Add a paragraph that reads the same state and watch the mutation total per click.
+- Move the mutation readout inside the observed box and observe the feedback loop.
+- Replace the `MutationObserver` with `count.subscribe(...)` and compare the two counts.
+
+## Related
+
+- [Counter](./counter.mdx)
+- [Reactivity](../../learn/unwinding/reactivity.md)
+- [Component API](../../learn/unwinding/component-api.md)

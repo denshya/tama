@@ -1,0 +1,69 @@
+---
+title: Color Mixer
+sidebar_label: Color Mixer
+sidebar_position: 27
+description: Three range inputs, two derived color strings and a clipboard action with a visible failure path.
+---
+
+import { DemoPanel } from "./_components/DemoPanel"
+import { ColorMixerDemo } from "./_components/ColorMixerDemo"
+
+# Color Mixer
+
+Three numbers describe a color. The mixer keeps each channel in its own state and derives every output from them. Two swatches show the same derived color in a normal style property and in a CSS custom property.
+
+## What this demo shows
+
+- Three `State<string>` values fed by range inputs.
+- `State.combine` builds the hex string and the `rgb()` string.
+- `style={{ background: color }}` binds a derived value to a style property.
+- `style={{ "--swatch-color": color }}` binds the same value to a custom property.
+- `navigator.clipboard.writeText` copies the hex value.
+- A rejected clipboard promise writes a visible status message.
+
+## Live demo
+
+<DemoPanel title="Color Mixer" render={() => <ColorMixerDemo />} />
+
+## How it works
+
+1. Each range input binds with `value={red}` and so on. The state receives the string value.
+2. `State.combine` reads all three channels and calls `formatHex`.
+3. A second `State.combine` builds `rgb(red green blue)`.
+4. The first swatch binds `background` to the `rgb()` state.
+5. The second swatch sets `--swatch-color`. The stylesheet reads it with `var()`.
+6. The copy handler waits for the clipboard promise and writes a status for success or failure.
+
+## Code
+
+```tsx title="ColorMixerDemo.tsx" source="./_components/ColorMixerDemo.tsx"
+```
+
+## Breakdown
+
+### Channels stay as strings
+
+A range input reports strings. The demo keeps strings in state and converts with `Number` at the derive boundary. No parse step sits in the input handler, so the binding stays the only write path.
+
+### Two ways to paint a swatch
+
+A style property takes the derived color directly. A custom property takes the same value and lets CSS decide where to use it. Both bindings update on every range move.
+
+### Clipboard failure is normal
+
+`writeText` rejects when the page lacks permission or a secure context. The handler catches the rejection and shows a message. The UI never assumes success.
+
+## Try it
+
+- Add an alpha channel with a fourth range input.
+- Show the color in HSL next to RGB.
+- Add preset buttons that write all three channels.
+- Copy `rgb()` instead of hex.
+- Restore the last copied value from `localStorage` after a reload.
+
+## Related
+
+- [Temperature Converter](./temperature-converter.mdx)
+- [Counter](./counter.mdx)
+- [Forms](../../learn/how-to-use/forms.md)
+- [Reactivity](../../learn/unwinding/reactivity.md)

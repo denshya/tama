@@ -1,0 +1,71 @@
+---
+title: SSR Lab
+sidebar_label: SSR Lab
+sidebar_position: 62
+description: Four serializer cases for sync trees, async trees, escaped text and attributes.
+---
+
+import { DemoPanel } from "./_components/DemoPanel"
+import { SsrLabDemo } from "./_components/SsrLabDemo"
+
+# SSR Lab
+
+A serializer must produce safe HTML from very different inputs. This lab runs four cases through `WebJSXSerializer` and `WebJSXSerializerAsync`.
+Every result goes into a `pre` through a ref and `textContent`, so the page shows markup and never parses it.
+
+## What this demo shows
+
+- `WebJSXSerializer.toString` handles a sync component tree.
+- `WebJSXSerializerAsync.asyncToString` awaits an async component.
+- The serializer escapes `<`, `>` and `&` in text.
+- Boolean attributes serialize as bare names or disappear.
+- An iterable child serializes each item in order.
+- Async work stops through `this.disposal.signal`.
+
+## Live demo
+
+<DemoPanel title="SSR Lab" render={() => <SsrLabDemo />} />
+
+## How it works
+
+1. The component creates one sync serializer and one async serializer.
+2. Three sync cases run in the body and write strings into `State<string>` values.
+3. `AsyncTree` waits for a short promise and returns its JSX.
+4. `asyncToString` resolves after the promise and writes the result into `asyncSource`.
+5. Each `pre` ref sets `textContent` and subscribes to its source.
+6. Disposal aborts the delay and unsubscribes the refs.
+
+## Code
+
+```tsx title="SsrLabDemo.tsx" source="./_components/SsrLabDemo.tsx"
+```
+
+## Breakdown
+
+### Text, not markup
+
+`textContent` writes the string as text. The browser shows tags and does not parse them. The serializer escapes common text paths. Do not rely on escaping alone. Keep generated HTML out of the JSX tree.
+
+### Sync and async are separate
+
+`WebJSXSerializer` returns a string. `WebJSXSerializerAsync` returns a promise. The sync serializer cannot wait for an async component, so it emits an empty string for that branch. Use the async serializer when the tree can await.
+
+### Attributes follow HTML rules
+
+`hidden={true}` becomes a bare `hidden` attribute. `hidden={false}` disappears. `aria-hidden={false}` stays as `aria-hidden="false"` because ARIA values are strings. An array child serializes in order.
+
+## Try it
+
+- Add an async component that rejects and show the error path.
+- Serialize a table with a nested component.
+- Add a `style` object and compare the output.
+- Serialize a `<script>` child and inspect the raw text escape.
+- Put one result into a `div` with `innerHTML` and compare it with `textContent`.
+- Replace the fixed delay with a `fetch` call.
+
+## Related
+
+- [Serializing](../../learn/guides/serializing.md)
+- [SSR](../../learn/how-to-use/ssr.md)
+- [SSR Island](./ssr-island.mdx)
+- [Hydration And Client Pickup](../../learn/how-to-use/hydration.md)

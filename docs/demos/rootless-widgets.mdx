@@ -1,0 +1,68 @@
+---
+title: Rootless Widgets
+sidebar_label: Rootless Widgets
+sidebar_position: 10
+description: Three independent widgets mount into their own containers with no root provider.
+---
+
+import { DemoPanel } from "./_components/DemoPanel"
+import { RootlessWidgetsDemo } from "./_components/RootlessWidgetsDemo"
+
+# Rootless Widgets
+
+Most UI libraries expect one root provider and one app instance. Tama does not.
+This demo mounts a counter, a color picker and a name badge into three plain containers, each with its own state and view.
+
+## What this demo shows
+
+- Three widgets on one page with no shared store.
+- Each widget creates its own `State` inside its component body.
+- Each widget gets a fresh `WebInflator` instance.
+- A `ref` callback marks the container, then `queueMicrotask` defers the mount.
+- `this.disposal.add` removes each inflated view at teardown.
+
+## Live demo
+
+<DemoPanel title="Rootless Widgets" render={() => <RootlessWidgetsDemo />} />
+
+## How it works
+
+1. `RootlessWidgetsDemo` renders three empty `div` containers with `ref` callbacks.
+2. A callback queues a microtask and checks that the container is still connected.
+3. The microtask creates a `WebInflator` and inflates one widget factory.
+4. The widget body creates its own `State` and returns a normal JSX view.
+5. `replaceChildren` puts the view into the container.
+6. The disposal callback removes the view when the demo unmounts.
+
+## Code
+
+```tsx title="RootlessWidgetsDemo.tsx" source="./_components/RootlessWidgetsDemo.tsx"
+```
+
+## Breakdown
+
+### No root owner
+
+A Tama view is a function that returns JSX. The inflator turns that JSX into DOM. Nothing above the widget needs to own it, so a widget can live in any container on the page.
+
+### Isolation by construction
+
+Each widget calls `new State(0)` or `new State("Ada")` in its own body. The states have no shared parent, no context and no registry. Two counters would keep two separate values even if both use the same component function.
+
+### Lifecycle is explicit
+
+The demo owns the inflated views. It adds a cleanup function for each widget to `this.disposal`, and the views leave the page with the demo. There is no global unmount path and no provider to tear down.
+
+## Try it
+
+- Change the color widget into a checkbox that toggles a class.
+- Mount two counters and check that their values stay separate.
+- Use one shared `WebInflator` for all three widgets and compare the code.
+- Move one widget into a container outside the demo root.
+- Reuse a widget factory in two containers and check whether they share state.
+
+## Related
+
+- [Counter](./counter.mdx)
+- [Top Level](../../learn/guides/top-level.md)
+- [Hydration And Client Pickup](../../learn/how-to-use/hydration.md)

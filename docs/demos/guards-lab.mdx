@@ -1,0 +1,74 @@
+---
+title: Guards Lab
+sidebar_label: Guards Lab
+sidebar_position: 66
+description: Four observable guards that mount and unmount elements without a render pass.
+---
+
+import { DemoPanel } from "./_components/DemoPanel"
+import { GuardsLabDemo } from "./_components/GuardsLabDemo"
+
+# Guards Lab
+
+A guard decides whether an element can exist at the current value. Tama applies guards from observable attributes, so the element mounts and unmounts with the value.
+This demo shows four guards and the decision each one makes.
+
+## What this demo shows
+
+- `mounted={visible}` mounts a panel from a `State<boolean>`.
+- `Mount.If(note)` hides a child while the note is null or empty.
+- `Mount.Unless(note)` shows a hint while the note is empty.
+- A custom guard exposes `valid`, `get` and `subscribe`.
+- A snapshot list shows the live decision for each guard.
+- No guard reads a plain boolean. All guards read observable state.
+
+## Live demo
+
+<DemoPanel title="Guards Lab" render={() => <GuardsLabDemo />} />
+
+## How it works
+
+1. `visible` is a `State<boolean>`. The toggle writes it and the panel follows.
+2. `note` is `State<string | null>`. `Mount.If(note)` wraps it in a nullable guard.
+3. `Mount.Unless(note)` applies the inverse predicate.
+4. `createMinimumGuard(score, 0)` returns an object with `valid`, `get` and `subscribe`.
+5. The elements bind the guard objects through `mounted`.
+6. The snapshot states use the same predicates and show `visible` or `hidden`.
+
+## Code
+
+```tsx title="GuardsLabDemo.tsx" source="./_components/GuardsLabDemo.tsx"
+```
+
+## Breakdown
+
+### A guard is a predicate
+
+A guard answers one question: can this value mount? The `valid` function makes that decision. An optional `get` supplies the current value and `subscribe` reports changes. That is the whole contract.
+
+### `mounted` takes a guard
+
+The `mounted` attribute accepts any observable. It also accepts a guard object, because the guard carries `valid`, `get` and `subscribe`. `Mount.If` and `Mount.Unless` are small wrappers that add a predicate to an existing observable.
+
+### The custom guard is plain code
+
+`createMinimumGuard` closes over the source and a minimum. It has no base class and no registration. Any object with the same three members can guard an element. The score card uses it to hide a message when the number is negative.
+
+### Snapshots read the same predicate
+
+The snapshot states call the same predicate that each guard uses. They are derived states, so the text updates with the source. The snapshot cannot drift from the guard decision.
+
+## Try it
+
+- Change the custom minimum to 10 and increase the score to 10.
+- Add a second `Mount.Unless` guard to the note card.
+- Use `Mount.If(note)` on the `className` attribute of a span.
+- Replace the custom guard with a function that checks a string length.
+- Add a guard that keeps a panel mounted while a request is pending.
+
+## Related
+
+- [Conditional Mounting](../../learn/guides/conditional-mounting.md)
+- [Custom State](../../learn/custom/state.md)
+- [Run Once Proof](./run-once-proof.mdx)
+- [Counter](./counter.mdx)

@@ -1,0 +1,74 @@
+---
+title: Custom Adapter
+sidebar_label: Custom Adapter
+sidebar_position: 51
+description: Register an inflator adapter so a plain controller class inflates as a Tama view.
+---
+
+import { DemoPanel } from "./_components/DemoPanel"
+import { CustomAdapterDemo } from "./_components/CustomAdapterDemo"
+
+# Custom Adapter
+
+An adapter teaches the inflator to accept a value that it does not know.
+This demo inflates a controller instance directly and renders the same view through normal JSX for comparison.
+
+## What this demo shows
+
+- `WebInflator.adapters.add` registers a class with an `inflate` method.
+- The adapter guards with `instanceof` and returns `inflator.inflate(controller.view())`.
+- The controller owns a `State<number>` and exposes its view as JSX.
+- A local `WebInflator` keeps the adapter out of the page inflator.
+- The second column renders the same view with a plain JSX component.
+
+## Live demo
+
+<DemoPanel title="Custom Adapter" render={() => <CustomAdapterDemo />} />
+
+## How it works
+
+1. `ClickController` holds the count state and a `view()` method.
+2. `ClickControllerAdapter` stores the inflator and checks each value with `instanceof`.
+3. The adapter returns the inflated result of `controller.view()`.
+4. The ref creates a `WebInflator`, registers the adapter and inflates a new controller.
+5. The inflated node goes into the container. The disposal callback removes it.
+6. The right column passes a fresh controller to `ClickView` as normal JSX.
+
+## Code
+
+```tsx title="CustomAdapterDemo.tsx" source="./_components/CustomAdapterDemo.tsx"
+```
+
+## Breakdown
+
+### Adapters run before primitives
+
+`Inflator.inflate` tries every registered adapter before it treats the value as a primitive.
+The adapter must return a falsy value for values that it does not own, or it will capture unrelated children.
+
+### The controller stays plain
+
+`ClickController` has no base class and no inflator import.
+It holds state and returns JSX.
+The adapter is the only place that connects it to the DOM.
+
+### The public surface is small
+
+`InflatorAdapter` is not exported from the package root.
+The demo uses a plain class with the same shape.
+`adapters.add` accepts it, and the adapter receives the inflator in its constructor.
+Treat `adapters.add` and the `inflate` method as the public surface. Do not import the base class from package internals.
+
+## Try it
+
+- Add a second controller type and a second adapter.
+- Make the adapter accept an array of controllers.
+- Replace `view()` with a getter and compare.
+- Remove the adapter and observe the error.
+- Register the adapter on the page inflator and explain why that is risky.
+
+## Related
+
+- [Custom Inflate](../../learn/custom/inflate.md)
+- [Rootless Widgets](./rootless-widgets.mdx)
+- [Building Apps](../../learn/how-to-use/building-apps.md)

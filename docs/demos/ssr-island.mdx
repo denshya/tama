@@ -1,0 +1,75 @@
+---
+title: SSR Island
+sidebar_label: SSR Island
+sidebar_position: 14
+description: Serialize a widget to HTML, show the source and mount a fresh client copy in one island.
+---
+
+import { DemoPanel } from "./_components/DemoPanel"
+import { SsrIslandDemo } from "./_components/SsrIslandDemo"
+
+# SSR Island
+
+Server HTML is a snapshot. It has no listeners and no live state.
+This demo serializes a counter widget, shows the HTML as text and mounts a fresh interactive copy in one island.
+
+## What this demo shows
+
+- `WebJSXSerializer.toString` turns a widget into an HTML string.
+- The string goes into a `pre` through a ref and `textContent`.
+- The serialized markup contains the initial `State` value.
+- A second widget instance mounts into a separate island with `WebInflator`.
+- The island is a client re-inflation, not DOM-preserving hydration.
+- `this.disposal.add` removes the mounted view at teardown.
+
+## Live demo
+
+<DemoPanel title="SSR Island" render={() => <SsrIslandDemo />} />
+
+## How it works
+
+1. `SsrIslandDemo` creates a `WebJSXSerializer` and serializes `<IslandWidget />`.
+2. `IslandWidget` creates `new State(0)`. The serializer reads the current value and writes `0` into the HTML.
+3. The `pre` ref writes the string with `textContent`. The browser shows markup, not a live element.
+4. A second `ref` marks the island container.
+5. A microtask creates a `WebInflator` and inflates a fresh `<IslandWidget />`.
+6. The disposal removes the island view when the demo unmounts.
+
+## Code
+
+```tsx title="SsrIslandDemo.tsx" source="./_components/SsrIslandDemo.tsx"
+```
+
+## Breakdown
+
+### Why `textContent`
+
+The serializer escapes text in its common paths, but not every path is safe. `textContent` treats the whole string as text. The page shows the exact markup and cannot execute it.
+
+### HTML is inert
+
+The serialized widget has a button and an `output` element, but no event handlers. The `State` value is already flattened to text. The source sits in a `pre` element, so nothing in it is interactive.
+
+### Re-inflation, not hydration
+
+The island gets a new widget instance and new DOM. Tama replaces the container content. It does not attach listeners to the server nodes or preserve their identity. The hydration guide calls this client re-inflation.
+
+### Islands keep the page small
+
+In a real page, only the island needs JavaScript. The rest of the page can stay static. This is the same pattern the hydration guide describes for search boxes and other small interactive regions.
+
+## Try it
+
+- Click the island and check that the source text stays at `0`.
+- Change the initial count to `5` and compare the serialized text with the island value.
+- Add a second serialized widget and show both strings.
+- Mount the island twice into two containers and confirm that the counters are independent.
+- Replace the fresh mount with `innerHTML` and observe that the button does nothing.
+- Serialize the widget after a state change and compare the output.
+
+## Related
+
+- [Serializing](../../learn/guides/serializing.md)
+- [SSR](../../learn/how-to-use/ssr.md)
+- [Hydration And Client Pickup](../../learn/how-to-use/hydration.md)
+- [Rootless Widgets](./rootless-widgets.mdx)

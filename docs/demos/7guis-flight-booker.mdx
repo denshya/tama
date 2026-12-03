@@ -1,0 +1,69 @@
+---
+title: Flight Booker
+sidebar_label: Flight Booker
+sidebar_position: 20
+description: Derived constraints for a one-way or return flight booking.
+---
+
+import { DemoPanel } from "./_components/DemoPanel"
+import { FlightBookerDemo } from "./_components/FlightBookerDemo"
+
+# Flight Booker
+
+Flight Booker is a 7GUIs task about constraints between widgets. The demo keeps the trip type and both dates in three writable states and derives every disabled state and validation class from them.
+
+## What this demo shows
+
+- `State.combine` derives `canBook` from the trip type and both dates.
+- `trip.to(...)` disables the return date for a one-way flight.
+- `departure.to(...)` derives the invalid class from the date text.
+- `State.combine` derives the date order error message.
+- The submit handler reads the same states and writes the booking message.
+- The demo does not store a manual `disabled` or `invalid` flag.
+
+## Live demo
+
+<DemoPanel title="Flight Booker" render={() => <FlightBookerDemo />} />
+
+## How it works
+
+1. `trip`, `departure` and `returnDate` are the only writable states.
+2. `isDate` checks the ISO date text and rejects impossible dates.
+3. `canBook` combines the three states and applies the one-way and return rules.
+4. `disabled` and `className` bind to the derived states.
+5. The submit handler formats the dates and writes `message`.
+6. An input or select change clears the old message.
+
+## Code
+
+```tsx title="FlightBookerDemo.tsx" source="./_components/FlightBookerDemo.tsx"
+```
+
+## Breakdown
+
+### Derive the constraints
+
+`State.combine` produces `canBook` as a `State<boolean>`. It reads the current trip type and both dates each time one of them changes. The button binds to it directly. There is no `setCanBook` call and no place where the flag can go stale.
+
+### One source per field
+
+The select and the two date inputs bind to writable states. The binding owns the field text. The handlers only clear the old message. That split keeps the field state and the constraint state apart.
+
+### The submit handler is the only writer
+
+`book` checks `canBook` and formats the dates. It is the only function that writes a booking message. Validation rules stay in the derived states, so the handler reads a decision instead of repeating it.
+
+## Try it
+
+- Clear the departure date and check that Book stays disabled.
+- Switch to a return flight and set the return date before the departure date.
+- Set both dates to the same day.
+- Start with an empty return date.
+- Add a passenger count and include it in the message.
+- Replace `formatDate` with `Intl.DateTimeFormat`.
+
+## Related
+
+- [Temperature Converter](./temperature-converter.mdx)
+- [Forms](../../learn/how-to-use/forms.md)
+- [7GUIs: Flight Booker](https://eugenkiss.github.io/7guis/tasks#flight)

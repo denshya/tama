@@ -1,0 +1,74 @@
+---
+title: FSM Lab
+sidebar_label: FSM Lab
+sidebar_position: 65
+description: Four small StateFSM machines with explicit transitions and per-machine history logs.
+---
+
+import { DemoPanel } from "./_components/DemoPanel"
+import { FsmLabDemo } from "./_components/FsmLabDemo"
+
+# FSM Lab
+
+Four small machines run side by side. Each machine follows a writable `State` and writes a log entry when it enters a state.
+The demo shows how `StateFSM.from` and `when` connect a value to named states.
+
+## What this demo shows
+
+- `StateFSM.from(source, this.disposal)` creates a machine that follows a `State`.
+- `machine.when(value).subscribe(...)` runs for one target state.
+- Buttons write the source. The machine follows and fires the matching event.
+- Each machine has three or four states and explicit transition buttons.
+- Each card records the last six log entries.
+- Every machine subscription is released through `this.disposal`.
+
+## Live demo
+
+<DemoPanel title="FSM Lab" render={() => <FsmLabDemo />} />
+
+## How it works
+
+1. `createMachine` creates a `State<T>` source and a `StateFSM` that follows it.
+2. The helper subscribes to every state with `machine.when(state)`.
+3. A button calls `source.set(next)`. The machine receives the value.
+4. `StateFSM.set` fires the `when` event for the new value.
+5. The event handler adds an entry to the machine log.
+6. The card binds `machine` as text and maps the log into a list.
+
+## Code
+
+```tsx title="FsmLabDemo.tsx" source="./_components/FsmLabDemo.tsx"
+```
+
+## Breakdown
+
+### The source is the model
+
+`StateFSM.from` reads the current source value and follows later updates. Write the source, not the machine. A machine write changes only the FSM and leaves the source behind. That split keeps one writable owner.
+
+### `when` is an event
+
+`when("loading")` fires each time the machine enters `loading`. It is not a boolean binding. Use it for work that belongs to one transition, such as a log entry or a request.
+
+### Small state sets
+
+The traffic light has three states. The fetch, upload and video machines have four. A small set makes every allowed transition easy to check. The buttons disable impossible moves.
+
+### Bounded logs
+
+`StateArray` holds the log. The handler adds the newest entry at the front and slices the list to six. The list is a live `map`, so no manual DOM update is needed.
+
+## Try it
+
+- Add a "Retry" transition from `error` to `loading`.
+- Add a counter that increments on every `when("success")` event.
+- Move one machine into a class and expose it as a store.
+- Add a `cancelled` state to the upload machine.
+- Replace the manual log with a single `machine.subscribe` call and compare the output.
+
+## Related
+
+- [Fetch States](./fetch-states.mdx)
+- [Guards Lab](./guards-lab.mdx)
+- [Reactivity](../../learn/unwinding/reactivity.md)
+- [Component API](../../learn/unwinding/component-api.md)

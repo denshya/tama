@@ -1,0 +1,69 @@
+---
+title: Inline Style Lab
+sidebar_label: Inline Style Lab
+sidebar_position: 41
+description: Reactive style objects, a live CSS custom property and a derived value.
+---
+
+import { DemoPanel } from "./_components/DemoPanel"
+import { InlineStyleLabDemo } from "./_components/InlineStyleLabDemo"
+
+# Inline Style Lab
+
+A style object is data. Tama binds each key of the object, so a value can be a signal and a custom property can flow to descendants. This demo drives background, radius, scale and one CSS variable from three range inputs.
+
+## What this demo shows
+
+- `style={{ ... }}` binds each CSS property separately.
+- A `State<string>` value in the object updates only that CSS property.
+- The `--demo-accent` custom property is set on the card and inherited by the swatch.
+- `background: var(--demo-accent)` consumes the variable in a child element.
+- A constant style object needs no bindings.
+- `State.combine` builds a derived shadow from hue and scale.
+
+## Live demo
+
+<DemoPanel title="Inline Style Lab" render={() => <InlineStyleLabDemo />} />
+
+## How it works
+
+1. Three range inputs bind to `hue`, `radius` and `scale` with `value={state}`.
+2. `hue.to(Number)` and the other conversions produce numeric states.
+3. `cardStyle` holds a gradient, a radius, a transform and the `--demo-accent` key. The values are observable.
+4. The swatch uses a plain `style` object with `background: "var(--demo-accent)"`.
+5. `State.combine` derives the shadow on the second tile from hue and scale.
+6. The static tile uses a constant object and never updates.
+
+## Code
+
+```tsx title="InlineStyleLabDemo.tsx" source="./_components/InlineStyleLabDemo.tsx"
+```
+
+## Breakdown
+
+### Style keys are bindings
+
+`style` is not applied as one object. The inflator walks the record and binds each property. A property whose value has `get` and `subscribe` updates on its own. That is why the card can change its radius without touching its background.
+
+### Custom properties inherit
+
+`--demo-accent` is set on the card with `style.setProperty`. The swatch is a descendant, so `var(--demo-accent)` resolves there. The variable does not need a rule in a stylesheet. The inline declaration is enough.
+
+### Range inputs write strings
+
+A range input value is a string. The binding writes that string into state. The demo keeps the range states as strings and calls `Number` at the style boundary. Arithmetic on the raw string would concatenate.
+
+## Try it
+
+- Move Hue and watch the gradient and the swatch.
+- Set Radius to 0 and Scale to 85.
+- Add a `filter: brightness(...)` key derived from scale.
+- Move the swatch outside the card and observe that the variable no longer resolves.
+- Replace the derived shadow with a constant and compare.
+- Add a fourth range for saturation.
+
+## Related
+
+- [Counter](./counter.mdx)
+- [Color mixer](./color-mixer.mdx)
+- [Reactivity](../../learn/unwinding/reactivity.md)

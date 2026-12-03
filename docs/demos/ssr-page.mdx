@@ -1,0 +1,74 @@
+---
+title: SSR Page
+sidebar_label: SSR Page
+sidebar_position: 49
+description: Serialize a small page to HTML, show the string and mount a fresh client copy.
+---
+
+import { DemoPanel } from "./_components/DemoPanel"
+import { SsrPageDemo } from "./_components/SsrPageDemo"
+
+# SSR Page
+
+Server HTML is a static snapshot. It has no listeners and no live state.
+This demo shows the exact string and mounts the same page again on the client.
+
+## What this demo shows
+
+- `WebJSXSerializer.toString(<Page />)` returns the page HTML as a string.
+- The string goes into a `pre` through a ref and `textContent`.
+- The serialized page contains a header, a static item list and a footer.
+- The client container receives a fresh `Page` instance from `WebInflator`.
+- The client copy is a new tree, not hydration.
+- `this.disposal.add` removes the mounted view and clears the container.
+
+## Live demo
+
+<DemoPanel title="SSR Page" render={() => <SsrPageDemo />} />
+
+## How it works
+
+1. `SsrPageDemo` creates a serializer and renders `<Page />` to a string.
+2. `Page` reads the static `ITEMS` array and writes the three sections.
+3. The source ref writes the string with `textContent`. The browser shows markup, not elements.
+4. A second ref marks the client container.
+5. A microtask creates a `WebInflator` and inflates a fresh `<Page />`.
+6. The disposal removes the client view and clears the container.
+
+## Code
+
+```tsx title="SsrPageDemo.tsx" source="./_components/SsrPageDemo.tsx"
+```
+
+## Breakdown
+
+### The snapshot is inert
+
+The serialized string has no event handlers and no state. The browser can show it inside the `pre`, but it is only text. `textContent` also stops the browser from parsing the markup as HTML.
+
+### The client mount is a fresh tree
+
+`WebInflator` calls `Page` again and creates new nodes. The container replaces its content instead of attaching listeners to server nodes. That is client re-inflation, not hydration.
+
+### Static data keeps the output stable
+
+The page reads `ITEMS` directly. There is no request and no randomness, so the serialized string and the client view match. With live data, the two renders could differ.
+
+### Cleanup
+
+`this.disposal.add` removes the view. The demo clears the container as well, so a remount starts from an empty slot.
+
+## Try it
+
+- Add a second list section and compare both outputs.
+- Serialize after changing one item and find the new text.
+- Mount the page twice into two containers.
+- Replace the client mount with `innerHTML` and confirm that the page has no handlers.
+- Add a counter to `Page` and compare the static text with the live client value.
+
+## Related
+
+- [Serializer](../../learn/guides/serializing.md)
+- [SSR](../../learn/how-to-use/ssr.md)
+- [Hydration And Client Pickup](../../learn/how-to-use/hydration.md)
+- [SSR Island](./ssr-island.mdx)

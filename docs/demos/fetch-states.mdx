@@ -1,0 +1,68 @@
+---
+title: Fetch States
+sidebar_label: Fetch States
+sidebar_position: 34
+description: One request state machine with idle, loading, success and error branches.
+---
+
+import { DemoPanel } from "./_components/DemoPanel"
+import { FetchStatesDemo } from "./_components/FetchStatesDemo"
+
+# Fetch States
+
+A request has four useful moments: idle, loading, success and error. The view should show one branch for each moment and the buttons should follow the same state. This demo derives those transitions from one state machine.
+
+## What this demo shows
+
+- `StateFSM.from(phase, this.disposal)` follows a writable status state.
+- `State` holds the loaded data, the error text and the log.
+- Load and Fail set `loading` before they start a timer.
+- The request settles into `success` or `error`.
+- Four `mounted={status.to(...)}` branches render one status at a time.
+- `when("loading")` and the other states append to the log.
+
+## Live demo
+
+<DemoPanel title="Fetch States" render={() => <FetchStatesDemo />} />
+
+## How it works
+
+1. `phase` is the writable source. `status` follows it through `StateFSM.from`.
+2. Load clears the old result, sets `loading` and starts a 650 ms timer.
+3. The request resolves and `run` writes `data` and moves to `success`.
+4. The request rejects and the catch branch writes `error` and moves to `error`.
+5. Reset clears the timer and returns to `idle`.
+6. Each `status.when(...)` subscription appends a line to the log.
+
+## Code
+
+```tsx title="FetchStatesDemo.tsx" source="./_components/FetchStatesDemo.tsx"
+```
+
+## Breakdown
+
+### A machine adds events
+
+`StateFSM.from` subscribes to `phase` and mirrors every value. `when("loading")` returns a messager that fires on the transition. The view can use `status` as a plain text binding, and the log can use the events.
+
+### One branch per status
+
+Each paragraph has a `mounted` guard. `status.to(value => value === "success")` creates a derived boolean, and `mounted` shows the paragraph only when it is true. There is no nested conditional in the view.
+
+### Timers have one owner
+
+`request` is the only place that starts a timer. It stops the previous request before it schedules the next one. `stop` runs on Reset and from `this.disposal`, so no callback can write state after the demo unmounts.
+
+## Try it
+
+- Add a retry button to the error branch.
+- Show the number of requests in the status line.
+- Add a "cancelled" status and branch.
+- Make Fail reject after a shorter delay.
+- Clear the log on Reset.
+
+## Related
+
+- [Async Views](../../learn/guides/async-views.md)
+- [Error Handling](../../learn/guides/error.md)
+- [Reactivity](../../learn/unwinding/reactivity.md)

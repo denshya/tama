@@ -1,0 +1,74 @@
+---
+title: Disposal Lab
+sidebar_label: Disposal Lab
+sidebar_position: 16
+description: Four live resources, one owner and a counter that returns to zero on unmount.
+---
+
+import { DemoPanel } from "./_components/DemoPanel"
+import { DisposalLabDemo } from "./_components/DisposalLabDemo"
+
+# Disposal Lab
+
+A component can own timers, listeners, animation frames and sockets. The hard part is stopping all of them at the same time. This demo ties four resources to one child and one toggle, then shows the live count.
+
+## What this demo shows
+
+- A mounted child owns an interval, a `document` pointer listener, a `requestAnimationFrame` loop and a fake socket.
+- Every start increments a shared ledger. Every stop decrements it.
+- `this.disposal.add(...)` owns each stop function.
+- The toggle removes the view and disposes the inflate result.
+- `WebInflator.dispose` on the inflate result aborts the child disposal.
+- The ledger total is a derived `State<number>`.
+
+## Live demo
+
+<DemoPanel title="Disposal Lab" render={() => <DisposalLabDemo />} />
+
+## How it works
+
+1. The parent creates a `ResourceLedger` and a `State<boolean>` named `mounted`.
+2. `toggle` sets `mounted` and inflates `<ResourceChild active={mounted} ledger={ledger} />` into a slot.
+3. `unmountChild` passes the view to `releaseView`.
+4. `releaseView` calls `WebInflator.dispose` on the view and its child nodes, then removes them.
+5. The child disposal aborts. Its stop functions run and the ledger drops to zero.
+6. The ledger renders one count per resource and one total.
+
+## Code
+
+```tsx title="DisposalLabDemo.tsx" source="./_components/DisposalLabDemo.tsx"
+```
+
+## Breakdown
+
+### Removal, not hiding
+
+`mounted={active}` replaces a view with a comment placeholder. The component instance stays alive and its disposal does not run. That is useful for form state, but it is wrong for resource cleanup. This demo inflates the child only while it is mounted and disposes the view on unmount.
+
+### `WebInflator.dispose` releases the subtree
+
+`releaseView` walks the removed view and calls `WebInflator.dispose` on each node. That releases the bindings and aborts the child disposal. The helper also handles non-Node values, so it is safe to call on any inflate result.
+
+### Idempotent stop functions
+
+Each resource has a null handle. Start checks the handle, stop clears it. A second stop is a no-op. That makes the active subscription, the toggle and the disposal safe to call in any order. It also keeps the ledger correct when a stop runs twice.
+
+### One table, four lifetimes
+
+The ledger is a `State<Record<string, number>>`. Each resource owns one key. The total is `counts.to(...)`. When a resource starts, the row count changes and the total changes from the same write. There is no second counter to keep in sync.
+
+## Try it
+
+- Replace the conditional child with `mounted={active}` and watch the live count stay at four.
+- Add a `ResizeObserver` and stop it with the same pattern.
+- Add a fifth resource that fails to start.
+- Show elapsed time with `performance.now()`.
+- Replace the fake socket with a `WebSocket` and close it in the stop function.
+- Move the active subscription into a `MountObserver` lifecycle and compare the two paths.
+
+## Related
+
+- [Counter](./counter.mdx)
+- [Component API](../../learn/unwinding/component-api.md)
+- [Lifecycle](../../learn/guides/mount-routine.md)
+- [Conditional Mounting](../../learn/guides/conditional-mounting.md)

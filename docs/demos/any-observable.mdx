@@ -1,0 +1,74 @@
+---
+title: Any Observable
+sidebar_label: Any Observable
+sidebar_position: 12
+description: One counter UI binds to State, a Redux-style store, a stream and a plain object with no adapter.
+---
+
+import { DemoPanel } from "./_components/DemoPanel"
+import { AnyObservableDemo } from "./_components/AnyObservableDemo"
+
+# Any Observable
+
+Tama does not require its own state object. A binding needs `get()` for the current value and `subscribe(listener)` for updates.
+This demo runs the same counter on four sources and uses no adapter layer.
+
+## What this demo shows
+
+- A real `State<number>` binds with `{count}`.
+- A Redux-style store exposes `get`, `getState`, `subscribe` and `dispatch`.
+- An RxJS-style stream exposes `get`, `subscribe` and `next`.
+- A plain object closes over a number and a listener set.
+- Every card uses the same binding form and the same buttons.
+- No Redux package, no RxJS package and no store wrapper.
+
+## Live demo
+
+<DemoPanel title="Any Observable" render={() => <AnyObservableDemo />} />
+
+## How it works
+
+1. Each source keeps a number and a set of listeners.
+2. Every source implements `get(): number` and `subscribe(listener)`.
+3. `CounterCard` renders `{props.count}`. Tama subscribes to the object and writes the text node.
+4. A button calls the source-specific update method: `set`, `dispatch`, `next` or a plain closure.
+5. The source notifies its listeners, and the bound text updates.
+6. No code converts the store into a `State` first.
+
+## Code
+
+```tsx title="AnyObservableDemo.tsx" source="./_components/AnyObservableDemo.tsx"
+```
+
+## Breakdown
+
+### The contract is small
+
+`get()` returns the current value. `subscribe(listener)` registers a callback and returns an unsubscribe handle. Tama reads the value once and then follows notifications. That is the whole adapter surface.
+
+### Store shapes stay intact
+
+The Redux-style store keeps `getState` and `dispatch`. The stream keeps `next`. `get` and `subscribe` sit next to those names instead of replacing them. A real store can add `get` as an alias for `getState` and skip the wrapper.
+
+### No adapter layer
+
+There is no `State.from`, no bridge component and no hidden subscription. The object itself is the observable. The card code does not know which implementation it renders.
+
+### Unsubscribe handles
+
+Each source returns a handle from `subscribe`. Tama calls it when the bound view unmounts. The demo stores listeners in a `Set` and removes them there.
+
+## Try it
+
+- Add a fifth card backed by a `Map` and a version number.
+- Change the plain object to return a function from `subscribe` instead of an object.
+- Make a source that notifies only when the value changes.
+- Remove `get()` from one source and observe the initial render.
+- Replace the Redux-style `dispatch` with a reducer function.
+
+## Related
+
+- [Counter](./counter.mdx)
+- [Reactivity](../../learn/unwinding/reactivity.md)
+- [Redux](../../learn/how-to-use/redux.md)
+- [Custom State](../../learn/custom/state.md)

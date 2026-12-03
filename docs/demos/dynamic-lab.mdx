@@ -1,0 +1,67 @@
+---
+title: Dynamic Lab
+sidebar_label: Dynamic Lab
+sidebar_position: 70
+description: Four widgets share one slot through Tama.Dynamic and its prop-keyed view cache.
+---
+
+import { DemoPanel } from "./_components/DemoPanel"
+import { DynamicLabDemo } from "./_components/DynamicLabDemo"
+
+# Dynamic Lab
+
+A dynamic view renders a component from an observable prop. The same slot can show different widgets without a manual branch in the parent.
+This demo swaps four widgets and keeps each widget state alive through the helper cache.
+
+## What this demo shows
+
+- `Tama.Dynamic(WidgetHost, { widget: slotActive })` renders one view from an observable key.
+- The helper caches the inflated view by the prop record. A repeated key returns the same node.
+- Each widget keeps local `State` values across swaps because the cached node is not rebuilt.
+- The demo keeps a key ledger for the cache count. The helper does not expose its internal map.
+- Reset slot mounts a fresh slot. The new helper instance starts with an empty cache.
+
+## Live demo
+
+<DemoPanel title="Dynamic Lab" render={() => <DynamicLabDemo />} />
+
+## How it works
+
+1. `active` holds one of four widget keys.
+2. A widget button writes `active` and adds the key to `ledger` when the key is new.
+3. The slot mirrors `active` into a local `slotActive` state and passes `{ widget: slotActive }` to `Tama.Dynamic`. `State.collect` turns the record into one observable.
+4. On a new key the helper inflates `WidgetHost`. On a known key it returns the cached node.
+5. Reset clears the one-item slot array and pushes a new marker. The old slot leaves the list and releases its link to `active`.
+
+## Code
+
+```tsx title="DynamicLabDemo.tsx" source="./_components/DynamicLabDemo.tsx"
+```
+
+## Breakdown
+
+### The cache key is the prop record
+
+The helper sorts the prop names and includes both names and values in the key. `{ widget: "note" }` and `{ widget: "counter" }` are separate entries. Key order does not change the key.
+
+### Reuse keeps widget state
+
+Cached nodes stay alive after the slot shows another widget. The counter, note, color and toggle values are `State` objects created once in the widget body. Return to a key and the same node and the same state come back.
+
+### Cache control has limits
+
+`Tama.Dynamic` has no public cache size, eviction or clear method. The page tracks every key it sends to the slot, so the count on the page matches the entries the helper creates in normal use. In this checkout, entries expire after 1,000,000 ms. Reset slot replaces the slot instance and releases its link to the active key. Treat that as a new cache, not as eviction inside an old one.
+
+## Try it
+
+- Change the counter, swap to Note, then return to Counter. The value stays.
+- Reset the slot and return to Counter. The counter starts at zero.
+- Add a fifth widget and a matching key.
+- Pass a second prop such as `theme` and extend the ledger to track the pair. The helper keys each pair separately.
+- Remove the reset button and observe that the helper offers no other way to empty its map.
+
+## Related
+
+- [Counter](./counter.mdx)
+- [Dynamic helper](../../learn/helpers/Dynamic.md)
+- [Component API](../../learn/unwinding/component-api.md)

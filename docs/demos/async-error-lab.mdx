@@ -1,0 +1,69 @@
+---
+title: Async Error Lab
+sidebar_label: Async Error Lab
+sidebar_position: 71
+description: A rejected async component and async generator show a fallback in place while a sibling keeps loading.
+---
+
+import { DemoPanel } from "./_components/DemoPanel"
+import { AsyncErrorLabDemo } from "./_components/AsyncErrorLabDemo"
+
+# Async Error Lab
+
+An async component can fail after it already shows a view. A parent needs a way to observe that failure and replace only the failed slot.
+This demo rejects two async children in different ways and leaves a third child to finish on its own.
+
+## What this demo shows
+
+- An async component sets a loading view, waits and then throws.
+- An async generator yields a loading view and then throws.
+- `this.tree.catch` in a small parent slot receives both rejections.
+- The slot calls `this.view.set(...)` to show a fallback with a Retry button.
+- Retry sets a fresh child view, so the failed child is not reused.
+- A slow child returns a success view after 1.5 s and proves that the failures stay local.
+
+## Live demo
+
+<DemoPanel title="Async Error Lab" render={() => <AsyncErrorLabDemo />} />
+
+## How it works
+
+1. Root `AsyncErrorLabDemo` subscribes to `this.tree.catch` and counts every error.
+2. Each `FailureSlot` also subscribes. It is the closest parent of one failing child.
+3. `RejectedAsync` sets a loader, waits on `this.disposal.signal` for 900 ms and then throws.
+4. `RejectedGenerator` yields a loader and throws on the next step.
+5. The rejection reaches `ProtonComponent.init`, which calls `tree.caught` and logs the error.
+6. The slot sets a fallback view. Retry increments the attempt and sets a new child view.
+
+## Code
+
+```tsx title="AsyncErrorLabDemo.tsx" source="./_components/AsyncErrorLabDemo.tsx"
+```
+
+## Breakdown
+
+### Two async paths, one channel
+
+An async function returns a promise. An async generator returns an iterator. `ViewAPI` awaits both. A rejection from either path reaches the same `this.tree.catch` channel.
+
+### Fallback stays in the closest parent
+
+`this.view.set(...)` replaces the slot view, not the page view. Sibling slots and the slow child keep their own views. The parent root only observes and records the errors.
+
+### Timers belong to disposal
+
+`wait` clears its timeout when `this.disposal.signal` aborts and returns an aborted marker. The child returns without a view write. The promise settles, so it does not keep the component alive. The generator uses a microtask, so it owns no timer.
+
+## Try it
+
+- Change the 900 ms delay to 3000 ms and press Retry.
+- Make the generator throw before its first yield and compare the fallback timing.
+- Remove the slot-level catch. The root still sees the error but no fallback appears.
+- Wrap `SlowSuccess` in another `FailureSlot` and make it throw.
+- Add a per-slot error counter to the fallback panel.
+
+## Related
+
+- [Error Handling](../../learn/guides/error.md)
+- [Async Views](../../learn/guides/async-views.md)
+- [Component API](../../learn/unwinding/component-api.md)

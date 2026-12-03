@@ -1,0 +1,67 @@
+---
+title: Modal
+sidebar_label: Modal
+sidebar_position: 30
+description: A dialog that traps focus, closes on Escape and locks the page behind it.
+---
+
+import { DemoPanel } from "./_components/DemoPanel"
+import { ModalDemo } from "./_components/ModalDemo"
+
+# Modal
+
+A dialog needs more than a positioned box. It needs focus in the right place, a clear way to leave and a page that does not scroll behind it. This demo builds those parts with one portal view and one cleanup owner.
+
+## What this demo shows
+
+- `this.inflator.inflate(...)` builds the dialog outside the demo stage.
+- `document.body` hosts the layer, so the fixed backdrop covers the page.
+- Escape closes the dialog and Tab wraps between the first and last control.
+- `ref` callbacks collect the trigger, the panel and the first field.
+- `this.disposal` owns the keydown listener, the scroll lock and the portal view.
+
+## Live demo
+
+<DemoPanel title="Modal" render={() => <ModalDemo />} />
+
+## How it works
+
+1. The trigger calls `openModal`.
+2. `openModal` inflates the layer and appends it to `document.body`.
+3. The handler saves the current `body` and `documentElement` overflow values, locks scrolling and focuses the field.
+4. One `keydown` listener on `document` closes on Escape and wraps Tab.
+5. `closeModal` removes the layer, removes the listener, restores overflow and returns focus to the trigger.
+6. `this.disposal.add` calls the same close path when the demo unmounts.
+
+## Code
+
+```tsx title="ModalDemo.tsx" source="./_components/ModalDemo.tsx"
+```
+
+## Breakdown
+
+### The dialog is a portal
+
+`this.inflator.inflate(...)` returns a detached view. `document.body.append` places it above the page, so a fixed backdrop can cover the viewport. The demo removes the view on close and on teardown. No portal component is needed.
+
+### Focus has an owner
+
+The trigger keeps a `ref`. The panel and the first field do the same. The `keydown` handler reads `document.activeElement` and moves focus only at the edges. Focus returns to the trigger after an explicit close, so keyboard users do not lose their place.
+
+### The scroll lock is paired with a cleanup
+
+The handler stores the previous `body.style.overflow` and `documentElement.style.overflow` values before it writes `"hidden"`. `closeModal` writes both values back. `this.disposal.add` uses the same close path, so an unmount cannot leave the page locked.
+
+## Try it
+
+- Add a second field and check that Tab reaches it.
+- Move the close button into the dialog header.
+- Start the dialog with focus on the Save button.
+- Replace the inline scroll lock with a class on the document root.
+- Add a `mounted` guard instead of manual append and remove.
+
+## Related
+
+- [Portal](../../learn/guides/portal.md)
+- [Component API](../../learn/unwinding/component-api.md)
+- [Counter](./counter.mdx)

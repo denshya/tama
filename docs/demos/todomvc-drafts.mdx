@@ -1,0 +1,73 @@
+---
+title: TodoMVC Drafts
+sidebar_label: TodoMVC Drafts
+sidebar_position: 76
+description: Autosave a todo list and its draft to localStorage with a debounce and a versioned key.
+---
+
+import { DemoPanel } from "./_components/DemoPanel"
+import { TodoMvcDraftsDemo } from "./_components/TodoMvcDraftsDemo"
+
+# TodoMVC Drafts
+
+Autosave is not a framework feature here. The demo subscribes to the list and the draft, waits for a pause and writes one versioned record. The list recovers that record on mount.
+
+## What this demo shows
+
+- `StateArray<Todo>` holds the list and `State<string>` holds the draft.
+- `todos.subscribe` and `draft.subscribe` share one debounced save path.
+- The record uses a namespaced key and a `version` field.
+- `readSaved` validates the parsed value before the list uses it.
+- `openStorage` returns `null` when `localStorage` access fails.
+- The status line reports save progress or the storage error.
+
+## Live demo
+
+<DemoPanel title="TodoMVC Drafts" render={() => <TodoMvcDraftsDemo />} />
+
+## How it works
+
+1. `openStorage()` reads `window.localStorage` inside a `try` block.
+2. `readSaved()` parses the JSON, checks the version and validates each row.
+3. The initial `StateArray` and draft use the saved values when they are valid.
+4. `todos.subscribe` and `draft.subscribe` schedule one timer for 500 ms.
+5. The timer writes `{ version, savedAt, draft, todos }` under the namespaced key.
+6. `this.disposal` clears the timer and releases both subscriptions.
+
+## Code
+
+```tsx title="TodoMvcDraftsDemo.tsx" source="./_components/TodoMvcDraftsDemo.tsx"
+```
+
+## Breakdown
+
+### Storage can fail
+
+Some browsers throw on `localStorage` access. `openStorage` catches the error and the demo keeps working in memory. A failed save updates the status line instead of throwing.
+
+### One debounce for two sources
+
+Every keystroke and every row change calls `schedule`. The previous timer is cleared first, so a burst writes once.
+
+### Validate before trust
+
+Saved JSON is untrusted input. `isTodo` checks each row and the version check rejects old shapes. A bad record is ignored and the demo starts from the seed list.
+
+### Clear means clear
+
+The Clear storage button cancels a pending save and removes the key. The live list stays in memory. The next change starts a new save.
+
+## Try it
+
+- Add a Save now button that writes at once and cancels the timer.
+- Store a second draft for a note field.
+- Change the version and confirm that old data is ignored.
+- Add a size check and skip the save when the payload is too large.
+- Flush the pending save when the page becomes hidden.
+
+## Related
+
+- [TodoMVC](./todomvc.mdx)
+- [Todo](./todo.mdx)
+- [Forms](../../learn/how-to-use/forms.md)
+- [Component API](../../learn/unwinding/component-api.md)

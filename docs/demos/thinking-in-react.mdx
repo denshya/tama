@@ -1,0 +1,82 @@
+---
+title: Thinking in React
+sidebar_label: Thinking in React
+sidebar_position: 56
+description: A filterable product table with one derived row list and plain static data.
+---
+
+import { DemoPanel } from "./_components/DemoPanel"
+import { ThinkingInReactDemo } from "./_components/ThinkingInReactDemo"
+
+# Thinking in React
+
+A product table is a small exercise in derived data. The search text and the stock checkbox are the only writable state. One `State.combine` produces the visible rows, and the table renders from that state.
+
+## What this demo shows
+
+- Two writable states: `query` and `inStockOnly`.
+- `State.combine` filters the plain product array with both values.
+- `ProductRow` binds `hidden` to `visible.to(...)`.
+- `ProductCategoryRow` hides a category with no matches.
+- `SearchBar`, `ProductTable`, `ProductCategoryRow` and `ProductRow` are arrow components.
+- The data is a module constant. No fetch and no timers.
+
+## Live demo
+
+<DemoPanel title="Thinking in React" render={() => <ThinkingInReactDemo />} />
+
+## How it works
+
+1. `SearchBar` binds the text input to `query` with `value={query}`.
+2. The stock checkbox uses `checked={inStockOnly}` and writes the new value in its `change` handler.
+3. `State.combine` removes out-of-stock products first, then matches the search text.
+4. `ProductTable` maps the static categories and their products.
+5. Each row hides itself when the derived array does not include its product.
+6. The empty message mounts when the derived array is empty.
+
+## Component tree
+
+- `ThinkingInReactDemo`
+  - `SearchBar`
+  - `ProductTable`
+    - `ProductCategoryRow`
+    - `ProductRow`
+
+## Code
+
+```tsx title="ThinkingInReactDemo.tsx" source="./_components/ThinkingInReactDemo.tsx"
+```
+
+## Breakdown
+
+### One derived array
+
+Both controls write a small state. One `State.combine` derives the visible array. No row repeats the filter.
+
+### Hidden rows, stable table
+
+The table structure does not change. Each row binds its `hidden` property to the same derived state. A filter change patches visibility and leaves the rows in place.
+
+### Props are observables
+
+Child components receive the `State` objects, not copied values. They read the state inside bindings, so a change reaches the row without a parent render.
+
+### Plain data
+
+`PRODUCTS` is a module constant. The demo has no request, no loading state and no cleanup. That keeps the focus on data flow.
+
+## Try it
+
+- Add a price ceiling.
+- Sort categories by name.
+- Add a clear filters button.
+- Show the number of matches.
+- Group products by category inside the derived state.
+- Replace the static data with a `StateArray` that a form can edit.
+
+## Related
+
+- [Counter](./counter.mdx)
+- [Todo](./todo.mdx)
+- [List Rendering](../../learn/guides/list-rendering.md)
+- [Thinking in React](https://react.dev/learn/thinking-in-react)

@@ -1,0 +1,74 @@
+---
+title: DBMon
+sidebar_label: DBMon
+sidebar_position: 59
+description: A scaled database monitor with 500 rows, per-cell state and granular updates every 500 ms.
+---
+
+import { DemoPanel } from "./_components/DemoPanel"
+import { DbmonDemo } from "./_components/DbmonDemo"
+
+# DBMon
+
+A database monitor updates many numeric cells in place. This page scales the classic dbmon benchmark down to 500 rows and 500 ms ticks. Each cell is a `State<number>`, so a tick writes only the cells it changes.
+
+## What this demo shows
+
+- 500 `DbRow` objects, each with five `State<number>` cells.
+- One column updates per tick. The other columns keep their values.
+- `setInterval` runs the tick. `this.disposal` clears it.
+- `running`, `updates` and `elapsed` are explicit states.
+- `StateReconciler.IDENTITY` keeps the row views.
+- The demo creates the list once. Ticks never replace it.
+
+## Live demo
+
+<DemoPanel title="DBMon" render={() => <DbmonDemo />} />
+
+## How it works
+
+1. `buildRows` creates the row models once.
+2. `start` runs on mount. It records the start time, runs one tick and creates the interval.
+3. `advance` picks one cell index, updates that cell on each row and increments the count.
+4. Each cell binding patches one text node. The row structure stays in place.
+5. `stop` clears the interval and freezes the elapsed time.
+6. The disposal callback clears the interval during component teardown.
+
+## Code
+
+```tsx title="DbmonDemo.tsx" source="./_components/DbmonDemo.tsx"
+```
+
+## Breakdown
+
+### Granular state
+
+Each cell has its own state. A tick writes 500 states, not one large object. Each write reaches one text node.
+
+### No list replacement
+
+The demo sets the `StateArray` once. Ticks mutate cell states and never call `rows.set`. The list reconciler does no work.
+
+### Scaled, not full
+
+The real dbmon benchmark updates 10,000 rows with many columns. This page uses 500 rows and five columns to keep the docs page responsive. The update shape is the same: many small cell writes.
+
+### Elapsed time
+
+The clock uses `performance.now` from the start of the run. `stop` records the final value. A new `start` resets the count and the clock.
+
+## Try it
+
+- Change the tick to 250 ms.
+- Update two columns per tick.
+- Add a sixth column.
+- Pause while the pointer is over the table.
+- Track the slowest update.
+- Rebuild the rows at 1,000.
+
+## Related
+
+- [Performance](../../learn/guides/performance.md)
+- [List Rendering](../../learn/guides/list-rendering.md)
+- [Component API](../../learn/unwinding/component-api.md)
+- [js-framework-benchmark](https://github.com/krausest/js-framework-benchmark)

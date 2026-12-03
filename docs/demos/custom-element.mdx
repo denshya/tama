@@ -1,0 +1,78 @@
+---
+title: Custom Element
+sidebar_label: Custom Element
+sidebar_position: 50
+description: Define a custom element that mounts a Tama view inside its shadow root.
+---
+
+import { DemoPanel } from "./_components/DemoPanel"
+import { CustomElementDemo } from "./_components/CustomElementDemo"
+
+# Custom Element
+
+A custom element can own a Tama view without giving up its own tag.
+This demo wraps a small greeting in a shadow root, passes the name in through an attribute and sends an event back out.
+
+## What this demo shows
+
+- `customElements.define` registers `demo-greeting-tag` once, guarded with `customElements.get`.
+- The element attaches an open shadow root and inflates a Tama view into it with `WebInflator`.
+- `disconnectedCallback` disposes the stored view, so a reconnect renders a fresh one.
+- The `name` attribute feeds a `State<string>` through `attributeChangedCallback`.
+- The button dispatches a `name-change` event with `bubbles` and `composed` set.
+- The page shows the boundary state and the last event detail.
+
+## Live demo
+
+<DemoPanel title="Custom Element" render={() => <CustomElementDemo />} />
+
+## How it works
+
+1. `defineGreetingTag` checks the registry and defines the element on first mount.
+2. The element constructor calls `attachShadow({ mode: "open" })`.
+3. `connectedCallback` inflates the greeting with a local `WebInflator`, stores the view and appends it. `disconnectedCallback` disposes and removes it.
+4. `attributeChangedCallback` writes the new attribute value into the element state.
+5. The button dispatches a `CustomEvent("name-change")` with `composed: true`, so the event crosses the shadow boundary.
+6. The demo listens on the host and writes the detail to `received`. Its disposal removes the listener, the name subscription and the element.
+
+## Code
+
+```tsx title="CustomElementDemo.tsx" source="./_components/CustomElementDemo.tsx"
+```
+
+## Breakdown
+
+### Registration is idempotent
+
+`defineGreetingTag` returns early when `customElements.get` finds the tag.
+A second demo mount reuses the registered constructor.
+The class expression stays inside the function, so importing the file in Node does not evaluate `extends HTMLElement`.
+
+### The shadow root is a real boundary
+
+Page CSS selectors do not reach the shadow tree.
+The view ships its own `style` element.
+The element stores the view, and `disconnectedCallback` releases its bindings and removes it.
+Inherited custom properties still cross the boundary, so the shadow styles use the page variables.
+
+### Attributes in, events out
+
+The `name` attribute is the public input.
+`attributeChangedCallback` maps it to state.
+The button sends a `CustomEvent` with `bubbles` and `composed` set, and the host listens in light DOM.
+Set both when the event must travel out of the shadow tree.
+
+## Try it
+
+- Change the event name and update the listener.
+- Add a `tone` attribute and map it to a class in the shadow view.
+- Use `mode: "closed"` and observe what the page can read.
+- Replace the inline `style` element with `adoptedStyleSheets`.
+- Dispatch the event without `composed` and compare the result.
+
+## Related
+
+- [Web Component Host](./web-component-host.mdx)
+- [Rootless Widgets](./rootless-widgets.mdx)
+- [Custom Inflate](../../learn/custom/inflate.md)
+- [Component API](../../learn/unwinding/component-api.md)

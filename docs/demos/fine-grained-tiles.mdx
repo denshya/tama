@@ -1,0 +1,70 @@
+---
+title: Fine-Grained Tiles
+sidebar_label: Fine-Grained Tiles
+sidebar_position: 60
+description: One state write patches one tile and leaves the other 999 tiles untouched.
+---
+
+import { DemoPanel } from "./_components/DemoPanel"
+import { FineGrainedTilesDemo } from "./_components/FineGrainedTilesDemo"
+
+# Fine-Grained Tiles
+
+A list of 1,000 tiles looks like a performance problem. The cost depends on the update, not the list size.
+This demo gives every tile its own `State<number>` and updates one random tile on a short interval.
+
+## What this demo shows
+
+- 1,000 tiles, each with its own `State<number>`.
+- A `setInterval` writes one random tile per tick.
+- A `MutationObserver` counts DOM records under the tile grid.
+- Each update patches one tile, not the whole grid.
+- `this.disposal` clears the interval and disconnects the observer.
+- The demo never replaces the grid and no component body runs again.
+
+## Live demo
+
+<DemoPanel title="Fine-Grained Tiles" render={() => <FineGrainedTilesDemo />} />
+
+## How it works
+
+1. `createTiles` builds 1,000 `Tile` objects. Each constructor creates a `new State(...)`.
+2. `tiles.map(...)` renders one stable tile per object. The number is a live text binding.
+3. `tick` picks a random tile and calls `tile.value.set(value => (value + 1) % 100)`.
+4. `updates` increments once per tick. `active` records the selected tile.
+5. The observer watches the grid for `childList` and `characterData` records.
+6. Disposal disconnects the observer and clears the interval.
+
+## Code
+
+```tsx title="FineGrainedTilesDemo.tsx" source="./_components/FineGrainedTilesDemo.tsx"
+```
+
+## Breakdown
+
+### One state per tile
+
+Each tile owns its number. A write to one tile cannot touch another tile. A single `State<number[]>` would replace the array and make the list compare 1,000 items for one change.
+
+### One small patch
+
+The number sits in its own `span`. Tama writes the new text into that span. The other tiles keep their nodes and their values. The stats live outside the observed grid, so their own updates do not enter the mutation count. The observer sees only the patch for that one tile, not the other 999.
+
+### Cleanup is explicit
+
+The interval and the observer live outside the component tree. `this.disposal.add` owns both. When the page unmounts, no timer or observer remains.
+
+## Try it
+
+- Set `TILE_COUNT` to 10,000 and compare the first render time.
+- Update two tiles per tick and compare the mutation count.
+- Replace the per-tile `State` with one `State<number[]>` and compare.
+- Add a button that resets every tile and watch the mutation burst.
+- Set `TICK_MS` to 16 and observe the counters.
+- Move the stats inside the grid and watch the mutation count climb.
+
+## Related
+
+- [Run Once Proof](./run-once-proof.mdx)
+- [Performance](../../learn/guides/performance.md)
+- [List Rendering](../../learn/guides/list-rendering.md)

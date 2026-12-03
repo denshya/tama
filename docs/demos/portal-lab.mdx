@@ -1,0 +1,74 @@
+---
+title: Portal Lab
+sidebar_label: Portal Lab
+sidebar_position: 17
+description: A detached modal and toast, a CSS tooltip and a keyboard dropdown.
+---
+
+import { DemoPanel } from "./_components/DemoPanel"
+import { PortalLabDemo } from "./_components/PortalLabDemo"
+
+# Portal Lab
+
+A portal is a view inflated outside its parent. Tama gives the component an inflator, so the detached view keeps the component scope. This demo builds a modal, a toast, a CSS tooltip and a dropdown.
+
+## What this demo shows
+
+- `this.inflator.inflate(...)` creates a detached modal and toast.
+- `document.body.append(...)` places them outside the demo stage.
+- The modal has a backdrop, Escape close, first-control focus, Tab wrapping and focus restore.
+- The demo clears the toast timer on dismissal and on disposal.
+- The tooltip uses `:hover` and `:focus` only.
+- The dropdown closes on outside pointerdown and on Escape. ArrowUp and ArrowDown move the focus.
+
+## Live demo
+
+<DemoPanel title="Portal Lab" render={() => <PortalLabDemo />} />
+
+## How it works
+
+1. The modal handler saves `document.activeElement`, inflates the backdrop and appends it to `document.body`.
+2. The handler focuses the first control after append.
+3. A keydown handler closes on Escape and wraps Tab between the first and last focusable controls.
+4. `closeModal` removes the view and restores focus. `this.disposal.add(closeModal)` covers teardown.
+5. The toast handler appends a status view and starts one timeout. The cleanup clears the timeout and removes the view.
+6. The dropdown subscribes to `open`. When open, it adds a document pointerdown listener. The cleanup removes it.
+
+## Code
+
+```tsx title="PortalLabDemo.tsx" source="./_components/PortalLabDemo.tsx"
+```
+
+## Breakdown
+
+### Detached, still scoped
+
+The inflated view uses the component inflator. It sees the same closures and can write the same states. It is not a second app and it does not need a wrapper component. Remove the view when it is no longer needed.
+
+### Focus is a state machine
+
+The modal saves focus, moves focus in, wraps Tab and restores focus on close. The backdrop only closes when the pointer target is the backdrop itself. A click inside the dialog does not close it.
+
+### The tooltip is pure CSS
+
+`::after` reads `data-tooltip` and appears on hover or focus. There is no listener and no portal. An ancestor with `overflow: hidden` can clip it. A real tooltip layer needs a fixed host and position measurement.
+
+### Dropdown focus is real focus
+
+The menu moves focus between menu items. `document.activeElement` is the source of the current index. There is no `aria-activedescendant` bookkeeping. The outside listener uses capture, so a click on the page closes the menu before the click handler runs.
+
+## Try it
+
+- Add a close button to the toast.
+- Return focus to the trigger when the dropdown closes on outside click.
+- Support Home and End in the menu.
+- Stack two modals and make Escape close the top one.
+- Render the modal into a named element instead of `document.body`.
+- Mount a view into an iframe document as an exercise. The iframe has its own document and its own styles.
+
+## Related
+
+- [Counter](./counter.mdx)
+- [Portal](../../learn/guides/portal.md)
+- [Changing Views](../../learn/guides/changing-views.md)
+- [Async Views](../../learn/guides/async-views.md)

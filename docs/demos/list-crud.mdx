@@ -1,0 +1,76 @@
+---
+title: List CRUD
+sidebar_label: List CRUD
+sidebar_position: 35
+description: A filterable, sortable list with create, edit, delete and selection over StateArray records.
+---
+
+import { DemoPanel } from "./_components/DemoPanel"
+import { ListCrudDemo } from "./_components/ListCrudDemo"
+
+# List CRUD
+
+A list with editing must keep two things correct: the records and the view.
+This demo keeps the records in `StateArray` and derives the visible rows from a filter and a sort order.
+Selection stays separate from both.
+
+## What this demo shows
+
+- `StateArray` holds the task records.
+- `State.combine` derives a filtered and sorted copy.
+- A second `StateArray` holds that copy and uses `StateReconciler.IDENTITY`.
+- The new task form calls `records.push`. Selection copies a title into the edit field.
+- Update and delete build a new array and call `records.set`.
+- The count line reads the visible count and the total count from derived states.
+
+## Live demo
+
+<DemoPanel title="List CRUD" render={() => <ListCrudDemo />} />
+
+## How it works
+
+1. `records` is a `StateArray<TaskRecord>`. Each record has `id`, `title` and `done`.
+2. The filter input binds `filter` two ways. The sort select binds `sort` two ways.
+3. `matching` combines both inputs with `records` and returns a new array.
+4. `visible` receives each derived array. The identity reconciler keeps the row views of unchanged records.
+5. Save and delete build a new records array. `records.set` publishes it.
+6. `shown` and `total` derive from `matching` and `records`. The count line binds both as text.
+
+## Code
+
+```tsx title="ListCrudDemo.tsx" source="./_components/ListCrudDemo.tsx"
+```
+
+## Breakdown
+
+### Two arrays, one source
+
+`records` is the only source of truth. `visible` is a cache of the filtered and sorted view. The cache exists because `StateReconciler.IDENTITY` lives on `StateArray`. The reconciler reuses the mapped view of a record that survives an update.
+
+### Selection does not edit in place
+
+Selecting a row writes `selectedId` and copies the title into `editing`. The row data stays untouched until Save runs. The selected class is a derived binding, so a selection change does not rebuild the list.
+
+### Updates replace records
+
+Save builds a new record object for the selected id. Toggle does the same for the done flag. The identity reconciler sees a new object and maps a new row view. Every other record keeps its view.
+
+### The filter is case-insensitive
+
+Both the query and the title pass through `toLowerCase` before `includes` runs. The sort comparator runs after the filter, so the two controls do not fight.
+
+## Try it
+
+- Add a clear button for the filter.
+- Add a done checkbox to the edit form.
+- Clear the edit field when the filter hides the selected row.
+- Sort by status and then edit a title.
+- Reject duplicate titles before Save.
+- Remove the second `StateArray` and render `matching` directly. Compare the row updates.
+
+## Related
+
+- [Todo](./todo.mdx)
+- [Table](./table.mdx)
+- [List Rendering](../../learn/guides/list-rendering.md)
+- [Forms](../../learn/how-to-use/forms.md)

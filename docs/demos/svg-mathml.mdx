@@ -1,0 +1,70 @@
+---
+title: SVG and MathML
+sidebar_label: SVG and MathML
+sidebar_position: 44
+description: A reactive SVG bar chart and a static MathML formula written through a ref.
+---
+
+import { DemoPanel } from "./_components/DemoPanel"
+import { SvgMathmlDemo } from "./_components/SvgMathmlDemo"
+
+# SVG and MathML
+
+SVG takes observable attributes like any other element. MathML is different: the demo writes it once through a ref and leaves it alone. This page shows both paths in one view.
+
+## What this demo shows
+
+- SVG tags such as `svg`, `g`, `rect`, `line` and `text` inflate in the SVG namespace.
+- SVG attributes accept observable values. Each bar reads its height from the range state.
+- A single range input drives all six bars.
+- The MathML formula is trusted markup written with `innerHTML` in a callback ref.
+- The formula is a static island. Tama creates no bindings inside it.
+- No raw HTML string is rendered as a JSX child.
+
+## Live demo
+
+<DemoPanel title="SVG and MathML" render={() => <SvgMathmlDemo />} />
+
+## How it works
+
+1. `level` is a string state bound to a range input.
+2. `Bar` derives a height and a `y` position from `level` and a fixed ratio.
+3. `rect` binds `height` and `y` as SVG attributes. The bars update without a rerender.
+4. The `svg` element has a fixed `viewBox`, so the chart scales with its container.
+5. `bindFormula` runs during inflation and writes the formula string once.
+6. The browser parses the markup in the MathML namespace. No Tama binding touches it.
+
+## Code
+
+```tsx title="SvgMathmlDemo.tsx" source="./_components/SvgMathmlDemo.tsx"
+```
+
+## Breakdown
+
+### SVG is attribute driven
+
+Tama creates known SVG tags in the SVG namespace. SVG properties bind through `setAttribute`, so `height={state}` works the same way as a text binding. The component body runs once. Each bar keeps its own derived states.
+
+### MathML is a static island
+
+The demo does not put the formula into JSX. A callback ref receives the container and writes trusted markup with `innerHTML`. The browser builds the MathML tree. Tama does not track or update anything inside the block. Treat the markup as trusted input, never as user content.
+
+### One range, six bars
+
+Every bar receives the same `level` state and a different ratio. Each bar creates its own derived height, so a range change patches six attributes. There is no chart library, no layout pass and no timer.
+
+## Try it
+
+- Move the level range and watch the bar heights.
+- Add a seventh bar with a ratio above 1 and adjust the view box.
+- Color the tallest bar with a derived class.
+- Replace the quadratic formula with a matrix.
+- Set `innerHTML` from a user field and explain why that is unsafe.
+- Add a second formula that uses `mroot`.
+
+## Related
+
+- [Counter](./counter.mdx)
+- [Custom JSX](../../learn/custom/jsx.md)
+- [Component API](../../learn/unwinding/component-api.md)
+- [Reactivity](../../learn/unwinding/reactivity.md)

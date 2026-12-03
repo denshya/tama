@@ -1,0 +1,73 @@
+---
+title: Async Generator
+sidebar_label: Async Generator
+sidebar_position: 46
+description: An async generator component shows loading, data and a rejected branch.
+---
+
+import { DemoPanel } from "./_components/DemoPanel"
+import { AsyncGeneratorDemo } from "./_components/AsyncGeneratorDemo"
+
+# Async Generator
+
+An async view can show a placeholder before data arrives. This demo uses an async generator component for the request and keeps the controls outside the generator.
+
+## What this demo shows
+
+- `ResultView` is an async generator component. Its first `yield` is a loading paragraph.
+- Tama consumes each yield as a view update and swaps the child view.
+- A final `return` sets the data view after a short timer.
+- Start and Fail run the same generator with different modes.
+- A rejection reaches `this.tree.catch` and shows an error panel.
+- Reset aborts the active run and clears the slot.
+
+## Live demo
+
+<DemoPanel title="Async Generator" render={() => <AsyncGeneratorDemo />} />
+
+## How it works
+
+1. Start checks the phase and clears the last run.
+2. `this.inflator.inflate(<ResultView ... />)` creates a child generator with a run signal.
+3. The generator yields `<p>Loading...</p>`. Tama sets that view in the slot.
+4. After 700ms the generator returns the data view. In Fail mode it throws instead.
+5. A throw rejects the async view. The parent tree catch writes the message and shows the error panel.
+6. Reset aborts the signal, removes the child view and returns to idle.
+
+## Code
+
+```tsx title="AsyncGeneratorDemo.tsx" source="./_components/AsyncGeneratorDemo.tsx"
+```
+
+## Breakdown
+
+### The generator is a component
+
+`ResultView` is an async generator function. It has no `this` and no disposal of its own. Tama treats each `yield` as a view update and the final `return` as the settled view. That is the smallest async component shape.
+
+### The controls stay outside
+
+The demo cannot mount the generator in advance, because a `mounted` guard hides DOM but does not delay the async start. Start inflates a fresh generator into the slot on demand. The slot is a plain container, and the demo owns its lifecycle.
+
+### A rejection is a tree event
+
+An async view rejects outside a normal render call. Tama sends the rejection to the component tree. The demo catches it with `this.tree.catch`, writes the message and replaces the loading view with an error panel. The controls stay usable.
+
+### Cancellation uses a signal
+
+Each run gets an `AbortController`. Reset and teardown abort it. `wait` resolves on abort, removes its listener and clears the timer. The generator checks the signal after the await, so a canceled run cannot write data.
+
+## Try it
+
+- Add an empty mode that returns "No records".
+- Yield a second intermediate state with a record count.
+- Replace the timer with `fetch` and map the response.
+- Show a log of every yielded view.
+- Start a second run before the first finishes and watch the first stop.
+
+## Related
+
+- [Async Views](../../learn/guides/async-views.md)
+- [Changing Views](../../learn/guides/changing-views.md)
+- [Error Boundary](./error-boundary.mdx)
+- [Suspense](../../learn/guides/suspense.md)

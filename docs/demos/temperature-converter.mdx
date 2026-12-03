@@ -53,9 +53,9 @@ That split keeps the rules visible. The binding owns the field text; the handler
 
 The writable `celsius` and `fahrenheit` states remain the model. The binding is the adapter, not a second copy of the data.
 
-### `event.target`, not `event.currentTarget`
+### Read the value from the event target
 
-Tama delegates events at the document level. `event.currentTarget` is the document in the current implementation. Use `event.target` and narrow it to `HTMLInputElement`.
+Tama delegates events, but `event.currentTarget` is the element that owns the handler for this dispatch. In this demo that element is the input, so both properties point at it. Use `event.target` when a handler sits on a container and the event can come from a child. Narrow it to `HTMLInputElement` before reading `value`.
 
 ### Validation is ordinary code
 

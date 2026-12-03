@@ -1,0 +1,71 @@
+---
+title: Event Lab
+sidebar_label: Event Lab
+sidebar_position: 64
+description: Delegated events, real targets and default actions in one small playground.
+---
+
+import { DemoPanel } from "./_components/DemoPanel"
+import { EventLabDemo } from "./_components/EventLabDemo"
+
+# Event Lab
+
+Tama binds events through a small `on` record. Delegated events run from one listener and report the element you clicked, not the element that owns the handler.
+This lab logs both targets and shows how to stop a default action.
+
+## What this demo shows
+
+- `on={{ click, keydown }}` binds handlers without `addEventListener`.
+- One click handler on a container catches clicks from its children.
+- `event.target` is the clicked element.
+- `event.currentTarget` is the element that owns the handler.
+- `event.preventDefault()` stops a form submit.
+- A link keeps its default action and scrolls to a note.
+
+## Live demo
+
+<DemoPanel title="Event Lab" render={() => <EventLabDemo />} />
+
+## How it works
+
+1. The nested block has one `click` handler and one `keydown` handler on the outer `div`.
+2. A click on the button, the nested `strong` or the input bubbles to that handler.
+3. Tama calls the handler with `currentTarget` set to the outer block.
+4. The form `submit` handler calls `preventDefault` and logs the event.
+5. The link has a click handler on its parent. The default navigation still runs.
+6. The keydown handler reads `event.key` and records the key.
+
+## Code
+
+```tsx title="EventLabDemo.tsx" source="./_components/EventLabDemo.tsx"
+```
+
+## Breakdown
+
+### Delegation changes the target pair
+
+`event.target` is the deepest element in the click path. `event.currentTarget` is the element with the `on` record. They differ when a child receives the click and the parent owns the handler.
+
+### Default actions are separate
+
+A handler can observe an event and leave the default action alone. The link demonstrates this. `preventDefault` is an explicit choice, and the form uses it to stop a reload.
+
+### Log with bounded state
+
+The log is a `StateArray<string>`. Each new entry goes to the front and the list keeps eight entries. The demo replaces the array, so the list reconciles in order. The demo adds no listeners outside the `on` records.
+
+## Try it
+
+- Remove `preventDefault` and watch the form submit.
+- Add a click handler on the nested `strong` and compare `currentTarget`.
+- Call `stopPropagation` in the nested handler.
+- Log `event.timeStamp` and the event phase.
+- Add a `change` handler to a checkbox.
+- Replace the link with a real URL and a confirm dialog.
+
+## Related
+
+- [Counter](./counter.mdx)
+- [Temperature Converter](./temperature-converter.mdx)
+- [Forms](../../learn/how-to-use/forms.md)
+- [Reactivity](../../learn/unwinding/reactivity.md)

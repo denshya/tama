@@ -1,0 +1,70 @@
+---
+title: Memory Leak Lab
+sidebar_label: Memory Leak Lab
+sidebar_position: 73
+description: Mount and unmount a child that owns a timer, a listener and a subscription and watch every live count return to zero.
+---
+
+import { DemoPanel } from "./_components/DemoPanel"
+import { MemoryLeakLabDemo } from "./_components/MemoryLeakLabDemo"
+
+# Memory Leak Lab
+
+A cleanup bug is easy to hide in a short demo. The live count of each resource makes the bug visible.
+This demo mounts a child with three owned resources, unmounts it and shows that each count returns to zero.
+
+## What this demo shows
+
+- `children` is a `StateArray<number>`. `map` renders one child for each id.
+- Each child owns a `setInterval`, a `document` click listener and a subscription to a shared heartbeat.
+- Every cleanup registers with `this.disposal`.
+- Live counters show timers, listeners and subscriptions drop to zero after Unmount.
+- Mount and Unmount counters are cumulative.
+- Heap size comes from `performance.memory.usedJSHeapSize` when the browser exposes it.
+
+## Live demo
+
+<DemoPanel title="Memory Leak Lab" render={() => <MemoryLeakLabDemo />} />
+
+## How it works
+
+1. Mount pushes a new id into `children`. The list adds one `LeakChild`.
+2. `LeakChild` creates the timer, the listener and the heartbeat subscription in its body.
+3. It calls `tracker.mounted()` and adds four cleanup functions to `this.disposal`.
+4. Unmount splices the last id. The list releases the row and aborts the child disposal.
+5. Each cleanup decrements its own live counter and the last one increments unmounts.
+6. Run 10 cycles mounts a child, waits 80 ms, unmounts it and repeats ten times. The demo clears the cycle timer on teardown.
+
+## Code
+
+```tsx title="MemoryLeakLabDemo.tsx" source="./_components/MemoryLeakLabDemo.tsx"
+```
+
+## Breakdown
+
+### Disposal is the owner
+
+`this.disposal` is an `AbortSignal` factory. `add` runs the cleanup when the component leaves the tree. The timer, listener and subscription do not outlive the child.
+
+### Live counts are the primary signal
+
+Mounts and unmounts are cumulative. Timers, listeners and subscriptions are live counts. After one full cycle they return to their starting values. A count that stays above zero points to a missing cleanup.
+
+### Heap readings are browser specific
+
+`performance.memory` is a Chromium extension. The demo reads it on each action and every two seconds. It never calls `gc()` or forces collection. A flat heap curve is not proof of no leak. Use the live counters as the primary signal and the heap value as context.
+
+## Try it
+
+- Mount three children and unmount them one at a time.
+- Click the page and watch the listener hits counter. The heartbeat value in each child changes once per second.
+- Remove the `disposal.add` call for the listener and run 10 cycles. Watch the listener count.
+- Move the timer cleanup outside `this.disposal` and repeat the cycles.
+- Run 10 cycles, then wait for the next heap sample.
+- Compare the live counts with the heap reading and explain why they measure different things.
+
+## Related
+
+- [Component API](../../learn/unwinding/component-api.md)
+- [Performance](../../learn/guides/performance.md)
+- [Error Handling](../../learn/guides/error.md)

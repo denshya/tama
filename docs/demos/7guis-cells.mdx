@@ -1,0 +1,70 @@
+---
+title: Cells
+sidebar_label: Cells
+sidebar_position: 24
+description: A small spreadsheet with formulas, cell references, cycle detection and error values.
+---
+
+import { DemoPanel } from "./_components/DemoPanel"
+import { CellsDemo } from "./_components/CellsDemo"
+
+# Cells
+
+Cells is a 7GUIs task about change propagation. The demo stores raw text in one `State<string[]>`, derives every visible value and evaluates the full grid on each edit.
+
+## What this demo shows
+
+- One `State<string[]>` holds the raw cell text.
+- `raw.to(evaluateGrid)` derives the computed grid.
+- The parser supports cell references, arithmetic, parentheses and unary minus.
+- A cycle returns `#CYCLE`.
+- An invalid formula returns `#ERR`.
+- Each input binds `value` one-way with `.readonly`.
+
+## Live demo
+
+<DemoPanel title="Cells" render={() => <CellsDemo />} />
+
+## How it works
+
+1. `raw` starts as 16 empty strings.
+2. `tokenize` reads numbers, cell names and operators.
+3. `evaluateFormula` parses the expression with recursive descent.
+4. `evaluateGrid` caches each cell for one pass.
+5. A visiting set detects cycles in the reference graph.
+6. The `editing` index switches one cell between raw text and its computed value.
+
+## Code
+
+```tsx title="CellsDemo.tsx" source="./_components/CellsDemo.tsx"
+```
+
+## Breakdown
+
+### Raw text and computed values are separate
+
+`raw` is the only writable grid. `values` is a derived grid from `raw.to(evaluateGrid)`. A second derived state, `shown`, selects raw text for the cell under edit and computed values for the rest. The input binding reads `shown` and the handler writes `raw`.
+
+### Cycle detection is a visiting set
+
+`evaluateGrid` keeps a cache for the current pass and a set of cells on the call stack. A reference to a cell in that set returns `#CYCLE`. The value flows back through the expression, so every cell in the loop reports the cycle. A cache hit skips the work for shared dependencies.
+
+### One-way input bindings
+
+Each input binds to `shown.to(list => list[index]).readonly`. The `.readonly` view has `get` and `subscribe` but no `set`, so the binding never writes back into the derived grid. The `input` handler writes the raw text at one index and recomputes the whole grid.
+
+## Try it
+
+- Enter `=A1+1` in B1.
+- Build a chain from A1 to D4.
+- Create a cycle between two cells.
+- Divide by zero.
+- Add a `SUM` function.
+- Expand the grid to 8x8.
+
+## Related
+
+- [Temperature Converter](./temperature-converter.mdx)
+- [Reactivity](../../learn/unwinding/reactivity.md)
+- [Forms](../../learn/how-to-use/forms.md)
+- [7GUIs: Cells](https://eugenkiss.github.io/7guis/tasks#cells)

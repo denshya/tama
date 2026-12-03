@@ -1,0 +1,74 @@
+---
+title: Custom Attributes Lab
+sidebar_label: Custom Attributes Lab
+sidebar_position: 19
+description: A local WebInflator binds three virtual JSX attributes to a live card.
+---
+
+import { DemoPanel } from "./_components/DemoPanel"
+import { CustomAttributesLabDemo } from "./_components/CustomAttributesLabDemo"
+
+# Custom Attributes Lab
+
+Custom JSX attributes live in the inflator, not in HTML. They run during inflation and can bind observables to the element. This demo registers three attributes on a local `WebInflator` and inflates one card into a ref container.
+
+## What this demo shows
+
+- `inflator.jsxAttributes.set("classMods", ...)` maps a record to BEM classes.
+- `styleVars` turns a record into CSS custom properties on the element style.
+- `label` writes `aria-label`.
+- Each setup reads `context.value` and calls `context.bind(...)`.
+- The setup passes an observable value through `context.value.to(...)`.
+- The demo removes the inflated card through `this.disposal.add(...)`.
+
+## Live demo
+
+<DemoPanel title="Custom Attributes Lab" render={() => <CustomAttributesLabDemo />} />
+
+## How it works
+
+1. The demo creates a local `WebInflator` inside the ref callback.
+2. `jsxAttributes.set` registers the three setups before inflation.
+3. `classMods` builds the base class plus one modifier per truthy entry.
+4. `styleVars` serializes the record to CSS text and binds it to `style`.
+5. `label` binds the value to `ariaLabel`.
+6. The local inflator inflates the card into the ref container. The demo removes the view on disposal.
+
+## Code
+
+```tsx title="CustomAttributesLabDemo.tsx" source="./_components/CustomAttributesLabDemo.tsx"
+```
+
+## Breakdown
+
+### Custom attributes are virtual
+
+A custom attribute does not appear in the DOM. The setup decides which real property or attribute receives the value. `context.bind` accepts a plain value or an observable. The attribute name is the key in the `jsxAttributes` map, not an HTML name.
+
+### The observable path
+
+`context.value` is whatever the JSX prop received. When it has a `to` method, the setup calls `context.value.to(...)`. The result is a `State<string>`, and `context.bind` subscribes to it. The live buttons change the modifier record, the tone variables and the label. The card updates in place.
+
+### `styleVars` owns the style property
+
+The setup binds one cssText string to `style`. A later `style` prop on the same element would compete with it. Do not combine the two on one element. A production helper can iterate the record and call `element.style.setProperty` for each variable, but that needs a node-aware adapter.
+
+### Local inflator, local rules
+
+The demo builds a second inflator. The three attributes do not leak into the docs page and they do not depend on page order. That is the same pattern a plugin uses when it extends JSX for one feature area.
+
+## Try it
+
+- Add a `density` modifier with three values.
+- Make `label` follow the card title.
+- Add a `data-*` attribute setup.
+- Register `classMods` on `this.inflator` and explain the wider scope.
+- Read `styleVars` from a `StateMap` instead of a plain record.
+- Remove the `to()` branch and confirm the static path still works.
+
+## Related
+
+- [Counter](./counter.mdx)
+- [Custom JSX](../../learn/custom/jsx.md)
+- [Custom Inflate](../../learn/custom/inflate.md)
+- [Portal](../../learn/guides/portal.md)

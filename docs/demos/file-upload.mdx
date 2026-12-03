@@ -1,0 +1,76 @@
+---
+title: File Upload
+sidebar_label: File Upload
+sidebar_position: 37
+description: A drop zone with image previews and simulated upload progress that cleans up every timer and object URL.
+---
+
+import { DemoPanel } from "./_components/DemoPanel"
+import { FileUploadDemo } from "./_components/FileUploadDemo"
+
+# File Upload
+
+File inputs bring two resources that live outside the DOM: object URLs and timers.
+Both resources need an owner.
+This demo keeps one owner per file and one owner for the page.
+
+## What this demo shows
+
+- A drop zone handles `dragover`, `dragleave` and `drop`.
+- A file input adds files to the same list. Each row shows name, size and type.
+- `StateArray` holds the selected files. Each file owns `progress` and `status` states.
+- Image files use `URL.createObjectURL` for a preview.
+- `setInterval` advances each upload. Cancel stops the interval.
+- Remove and component disposal revoke every object URL and clear every timer.
+
+## Live demo
+
+<DemoPanel title="File Upload" render={() => <FileUploadDemo />} />
+
+## How it works
+
+1. `addFiles` reads a `FileList` and creates one `UploadItem` per file.
+2. An image file gets a preview URL. Other files get no preview.
+3. `uploads.set` adds the new items. The list uses `StateReconciler.IDENTITY`.
+4. Upload starts an interval on that item. Each tick adds 10 percent.
+5. Cancel stops the interval and writes the canceled status.
+6. Remove disposes the item and splices it out. The page disposal disposes the rest.
+
+## Code
+
+```tsx title="FileUploadDemo.tsx" source="./_components/FileUploadDemo.tsx"
+```
+
+## Breakdown
+
+### One owner per resource
+
+The preview URL belongs to `UploadItem`. The interval also belongs to `UploadItem`. `dispose` releases both. The component disposal walks the current list and calls `dispose` on each item. The demo disposes an item before it removes the item from the list, so a second call is safe.
+
+### Progress is per file
+
+The row has a live `progress` state and a live `status` state. The interval updates one item. The list does not change, so other rows stay in place. The status class and the progress bar read the same states.
+
+### The drop zone is a normal element
+
+`dragover` calls `preventDefault` so the browser accepts the drop. `drop` reads `dataTransfer.files` and passes them to the same function as the input. No network code exists in the demo.
+
+### Object URLs need a revoke
+
+`URL.createObjectURL` pins the file in memory until the page revokes the URL. The demo revokes on Remove and on teardown. The demo never renders the preview image after that.
+
+## Try it
+
+- Accept only images in the file input.
+- Add an Upload all button.
+- Add a Clear all button that disposes every item.
+- Show the total size of the selection.
+- Count `dragenter` and `dragleave` to stop the highlight flicker.
+- Move the preview URL creation into a separate helper.
+
+## Related
+
+- [Todo](./todo.mdx)
+- [Forms](../../learn/how-to-use/forms.md)
+- [Component API](../../learn/unwinding/component-api.md)
+- [Counter](./counter.mdx)

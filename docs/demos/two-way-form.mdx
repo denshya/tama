@@ -1,0 +1,71 @@
+---
+title: Two-Way Form
+sidebar_label: Two-Way Form
+sidebar_position: 25
+description: One State per field, two-way input bindings and a live JSON summary built with State.collect.
+---
+
+import { DemoPanel } from "./_components/DemoPanel"
+import { TwoWayFormDemo } from "./_components/TwoWayFormDemo"
+
+# Two-Way Form
+
+Tama has no form abstraction. An input with `value={state}` writes both ways: the state fills the field and user input writes the state back. This form uses one `State` per field and derives the summary from all of them.
+
+## What this demo shows
+
+- `value={state}` binds text, email, password, number, date, color, range, textarea and select controls.
+- A checkbox uses `checked={state}` plus a `change` handler because `checked` binds one way.
+- A radio group computes `checked` with `state.to(...)` and writes the chosen option in a handler.
+- `State.collect` gathers every field into one live record.
+- `State.to` turns that record into a JSON summary.
+- The submit handler calls `preventDefault` and writes a confirmation.
+
+## Live demo
+
+<DemoPanel title="Two-Way Form" render={() => <TwoWayFormDemo />} />
+
+## How it works
+
+1. The component creates one `State` per field. `value={state}` owns every text-like control.
+2. The checkbox binds `checked={newsletter}`. Its `change` handler writes `event.target.checked`.
+3. Each radio binds `checked={contact.to(value => value === option)}`. Its handler writes the option.
+4. `State.collect` returns a live record of all field values. `to` serializes that record with `JSON.stringify`.
+5. The submit handler prevents navigation and sets the confirmation text.
+6. Every binding updates the summary on the next keystroke or selection.
+
+> [!NOTE]
+> File inputs cannot use `value={state}`. Browsers do not let scripts set `input.files`. Read `event.target.files` in a `change` handler instead.
+
+## Code
+
+```tsx title="TwoWayFormDemo.tsx" source="./_components/TwoWayFormDemo.tsx"
+```
+
+## Breakdown
+
+### The binding owns the field
+
+`value={state}` writes the state into the control and writes user input back into the state. Do not call `state.set` in an `input` handler for the same field. That would duplicate the write and can fight the binding.
+
+### Checkbox and radio need a handler
+
+`checked` binds one way. The handler is the only write path. For radios, the derived `checked` compares the group state with each option, so all three inputs stay in sync from one state.
+
+### The summary follows every field
+
+`State.collect` builds one live record from all fields. The demo turns that record into JSON with `to`. There is no manual refresh and no dependency on submit. The demo prints the password value to show the mechanism. Do not do that in a real form.
+
+## Try it
+
+- Add a country select with three options.
+- Mask the password in the summary.
+- Disable submit until the name and email are not empty.
+- Add a file input and list the chosen file names from `event.target.files`.
+- Reset every field from one button.
+
+## Related
+
+- [Temperature Converter](./temperature-converter.mdx)
+- [Counter](./counter.mdx)
+- [Forms](../../learn/how-to-use/forms.md)

@@ -1,0 +1,76 @@
+---
+title: Theme Context
+sidebar_label: Theme Context
+sidebar_position: 39
+description: Tree context with a nested provider, a system theme listener and class-keyed CSS variables.
+---
+
+import { DemoPanel } from "./_components/DemoPanel"
+import { ThemeContextDemo } from "./_components/ThemeContextDemo"
+
+# Theme Context
+
+A theme reaches every part of a page.
+Some subtrees need a different theme without a prop chain.
+This demo provides one context at the top and a second context around one subtree.
+
+## What this demo shows
+
+- A `ThemeContext` instance holds the mode state and the setter. Its class is the context key.
+- The provider calls `this.tree.context.provide`.
+- Three consumer components call `this.tree.context.require`.
+- The nested provider supplies a second instance for its subtree.
+- `matchMedia("(prefers-color-scheme: dark)")` resolves the system mode.
+- The wrapper class sets CSS variables for light and dark.
+
+## Live demo
+
+<DemoPanel title="Theme Context" render={() => <ThemeContextDemo />} />
+
+## How it works
+
+1. `createTheme` makes a `mode` state, a `resolved` state and a `setMode` function.
+2. The system mode reads `matchMedia`. A change listener refreshes `resolved` only while the mode is system.
+3. The provider calls `provide` before it returns its children. Each child can call `require`.
+4. `ThemeHeader`, `ThemeCard` and `ThemeFooter` read the nearest provider. `ThemeFooter` sits inside `ThemeCard`.
+5. `ThemeOverride` creates a second context and provides it to its own subtree. The nested card reads the override.
+6. The wrapper class switches between `--light` and `--dark`. CSS variables carry the colors to every surface.
+
+## Code
+
+```tsx title="ThemeContextDemo.tsx" source="./_components/ThemeContextDemo.tsx"
+```
+
+## Breakdown
+
+### The class is the key
+
+`TreeContextAPI` stores each context by its constructor. A consumer calls `require(ThemeContext)` and gets the nearest instance. The instance carries live states, so a consumer can read the theme and call the setter.
+
+### A nested provider starts a new scope
+
+Each component has its own context map with a link to the parent map. `provide` writes to the current map. `require` searches the current map first and then walks up. A second `ThemeContext` instance around one subtree wins for that subtree.
+
+### System mode is an input
+
+The `mode` state accepts `light`, `dark` or `system`. When the mode is `system`, a `matchMedia` listener updates `resolved`. Other modes ignore the listener. The provider removes the listener and the mode subscription at disposal.
+
+### The wrapper carries the variables
+
+`resolved` drives one class name. The class sets `--demo-theme-bg`, `--demo-theme-ink` and the other theme variables. Descendants use the variables through normal CSS inheritance. The nested wrapper sets its own variables, so it can differ from the page.
+
+## Try it
+
+- Add a compact density to the context.
+- Persist the mode in `localStorage`.
+- Add a reset button that returns to system.
+- Render a consumer outside the provider and observe the error.
+- Add a third nested level with its own provider.
+- Replace the select with a two-state toggle.
+
+## Related
+
+- [Tree Context](../../learn/guides/tree-context.md)
+- [Component API](../../learn/unwinding/component-api.md)
+- [Counter](./counter.mdx)
+- [Todo](./todo.mdx)

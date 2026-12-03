@@ -1,0 +1,72 @@
+---
+title: Switch Lab
+sidebar_label: Switch Lab
+sidebar_position: 63
+description: One switch, four value shapes: text, an element, a fragment and undefined.
+---
+
+import { DemoPanel } from "./_components/DemoPanel"
+import { SwitchLabDemo } from "./_components/SwitchLabDemo"
+
+# Switch Lab
+
+A view switch is a small state machine with one current key and one current value. This demo uses `Tama.Switch` to swap four value shapes in one fixed slot.
+The slot keeps its position when the case is empty.
+
+## What this demo shows
+
+- `new Tama.Switch({ ... })` stores cases by key.
+- `switcher.set(key)` changes the current key and value.
+- `switcher.sets(this.view)` binds the switch to a component view.
+- `switcher.current.value` returns the active case.
+- Text, element, fragment and `undefined` cases share one slot.
+- The empty case leaves a position for the next swap.
+
+## Live demo
+
+<DemoPanel title="Switch Lab" render={() => <SwitchLabDemo />} />
+
+## How it works
+
+1. `SwitchLabDemo` creates the switch with four keys. The `default` key holds `undefined`.
+2. The button row calls `switcher.set(key)` and writes the active key state.
+3. `SwitchOutput` subscribes its `this.view` to the switch with `sets`.
+4. The component returns `switcher.current.value` for the first case.
+5. On a change, the view replaces its content with the new case.
+6. Disposal unsubscribes the switch from the view.
+
+## Code
+
+```tsx title="SwitchLabDemo.tsx" source="./_components/SwitchLabDemo.tsx"
+```
+
+## Breakdown
+
+### The component view form
+
+The JSX form of the switch needs `ProtonSwitchWebInflator` on the inflator. The docs stage owns one shared inflator, so this demo uses the component view form instead of changing that inflator.
+`switcher.sets(this.view)` needs no adapter.
+
+### Four value shapes
+
+The switch does not inspect the value. A string, a JSX element, a fragment and `undefined` are all valid. The view API flattens groups and keeps a placeholder when the value is empty.
+
+### One slot, no remount
+
+The switch output lives in one host element. A case change replaces the content of the host. The button row and the status line stay mounted.
+
+## Try it
+
+- Add a fifth case that returns a component.
+- Start on the empty case and confirm the slot keeps its space.
+- Log `switcher.current.key` on every change.
+- Replace the button row with a select.
+- Build the same switch with `ProtonSwitchWebInflator` and compare the code.
+- Add a case that returns an array of elements.
+
+## Related
+
+- [`Tama.Switch`](../../learn/helpers/Switch.md)
+- [Changing Views](../../learn/guides/changing-views.md)
+- [Conditional Mounting](../../learn/guides/conditional-mounting.md)
+- [Dynamic Helper](../../learn/helpers/Dynamic.md)

@@ -1,0 +1,79 @@
+---
+title: Reconciler Lab
+sidebar_label: Reconciler Lab
+sidebar_position: 68
+description: A 1,000-row list with identity and id-equality reconcilers, measured updates and cheap rows.
+---
+
+import { DemoPanel } from "./_components/DemoPanel"
+import { ReconcilerLabDemo } from "./_components/ReconcilerLabDemo"
+
+# Reconciler Lab
+
+A large list must not rebuild every row for one sort. `StateReconciler` lets `map` reuse the view of an item that survives an update.
+This demo sorts, shuffles, adds and removes rows in a 1,000-row list and times the update.
+
+## What this demo shows
+
+- `StateArray<Row>` holds 1,000 stable `Row` objects.
+- `StateReconciler.IDENTITY` caches each row view by object identity.
+- Shuffle, sort, add and remove build a new array and call `.set`.
+- The timer starts just before `rows.set` and reports the update time.
+- A custom `StateReconciler` uses `id` equality for a second list.
+- Each row renders a short text line and no local state.
+
+## Live demo
+
+<DemoPanel title="Reconciler Lab" render={() => <ReconcilerLabDemo />} />
+
+## How it works
+
+1. `createRows(1000)` builds `Row` objects with an `id` and a value.
+2. `rows.reconciler = StateReconciler.IDENTITY` enables the view cache.
+3. `rows.map` renders one `li` per row. Surviving objects reuse their views.
+4. Each action copies the array, changes the copy and calls `apply`.
+5. `apply` reads `performance.now()`, calls `rows.set(next)` and writes the elapsed time.
+6. `rows.to(items => items.length)` binds the count. The variant list rebuilds its objects with the same ids.
+
+## Code
+
+```tsx title="ReconcilerLabDemo.tsx" source="./_components/ReconcilerLabDemo.tsx"
+```
+
+## Breakdown
+
+### A reconciler caches views
+
+`StateReconciler.IDENTITY` compares items with strict equality. When a `Row` object survives an update, `map` returns the cached view for it and skips the callback. The DOM reconciler then patches positions in array order.
+
+### Reorders build new arrays
+
+`StateArray` has no `sort`, `reverse` or `move`. Copy the array, call the native array method and pass the result to `set`. The reconciler gets a distinct previous array, which is what its matching expects.
+
+### The timer has a narrow scope
+
+The sort and shuffle run before the timer starts. `performance.now()` wraps `rows.set(next)` only. That call runs the mapped derivation, the row count and the DOM reconciliation, so the number describes the work that the update causes.
+
+### Custom equality needs a stable id
+
+The second list uses `new StateReconciler((left, right) => left.id === right.id)`. A rebuild creates new objects with the same ids, so the reconciler can match them across updates. That is the case for items replaced by new objects with a stable domain id.
+
+### Keep rows cheap
+
+Each row has one short text line and no per-row state. The reconciler saves the most work when a row is expensive to rebuild. Move row state into the model object if a row needs it.
+
+## Try it
+
+- Switch the main list to the custom id reconciler and replace the rows with new objects.
+- Remove the reconciler and repeat the same sort. Compare the time.
+- Add 100 rows per click and watch the cost grow.
+- Add a search field that filters the array before the sort.
+- Replace the text row with a small component and compare the result.
+- Keep a per-row `State` for a highlight and bind it in the row.
+
+## Related
+
+- [List Lab](./list-lab.mdx)
+- [Virtual List](./virtual-list.mdx)
+- [List Rendering](../../learn/guides/list-rendering.md)
+- [Performance](../../learn/guides/performance.md)

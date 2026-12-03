@@ -1,0 +1,73 @@
+---
+title: TodoMVC with Undo
+sidebar_label: TodoMVC Undo
+sidebar_position: 75
+description: A compact TodoMVC list with snapshot history, undo and redo.
+---
+
+import { DemoPanel } from "./_components/DemoPanel"
+import { TodoMvcUndoDemo } from "./_components/TodoMvcUndoDemo"
+
+# TodoMVC with Undo
+
+Every list mutation replaces the array. Before the write, this demo copies the current array onto a history stack. Undo and redo move plain snapshots back into `StateArray`.
+
+## What this demo shows
+
+- `StateArray<Todo>` holds the list. Every mutation calls `.set` with a new array.
+- `record()` copies the current list before a mutation.
+- `commit(next)` records first, then writes the new array.
+- Undo pops from `history` and pushes the current list onto `future`.
+- Redo reverses that move.
+- The depth counters disable each button at the end of its stack.
+
+## Live demo
+
+<DemoPanel title="TodoMVC with Undo" render={() => <TodoMvcUndoDemo />} />
+
+## How it works
+
+1. `copy()` maps the list into plain `Todo` objects.
+2. `record()` pushes the copy onto `history` and clears `future`.
+3. `commit(next)` calls `record()`, then calls `todos.set(next)`.
+4. `undo()` pops a snapshot, pushes the current list onto `future` and sets the array.
+5. `redo()` pops from `future`, pushes the current list onto `history` and sets the array.
+6. `historyDepth` and `futureDepth` bind the disabled state of both buttons.
+
+## Code
+
+```tsx title="TodoMvcUndoDemo.tsx" source="./_components/TodoMvcUndoDemo.tsx"
+```
+
+## Breakdown
+
+### Snapshots are plain arrays
+
+A snapshot is a new `Todo[]` with copied rows. It holds no reference to a live row object. A later edit cannot change a saved point in time.
+
+### One commit path
+
+Add, toggle, edit, delete, toggle all and clear completed all call `commit`. A new mutation clears `future`, so the redo branch ends at the first new edit.
+
+### Editing is a transaction
+
+The editor keeps a draft outside the list. Save sends one commit. Cancel and Escape write nothing, so history stays clean.
+
+### Depth is state
+
+The stack lengths live in `State<number>` values. Each button binds `disabled` to `depth.to(value => value === 0)`. The history readout uses the same values.
+
+## Try it
+
+- Make a change, undo it, then make a new change. Confirm that redo is disabled.
+- Merge two edits to the same row into one history entry.
+- Keep the editor draft in history so undo restores an open editor.
+- Replace the snapshots with a command log and replay the log.
+- Limit history to ten entries and drop the oldest one.
+
+## Related
+
+- [TodoMVC](./todomvc.mdx)
+- [List Rendering](../../learn/guides/list-rendering.md)
+- [Forms](../../learn/how-to-use/forms.md)
+- [Reactivity](../../learn/unwinding/reactivity.md)
