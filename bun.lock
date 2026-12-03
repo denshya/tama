@@ -5,7 +5,7 @@
     "": {
       "name": "@denshya/proton",
       "dependencies": {
-        "node-group": "../../mylibraries/group/node-group-0.1.8.tgz",
+        "node-group": "0.1.8",
       },
       "devDependencies": {
         "@types/bun": "1.4.4",
@@ -443,7 +443,7 @@
 
     "natural-compare": ["natural-compare@1.4.0", "", {}, "sha512-OWND8ei3VtNC9h7V60qff3SVobHr996CTwgxubgyQYEpg290h9J0buyECNNJexkFm5sOajh5G116RYA1c8ZMSw=="],
 
-    "node-group": ["node-group@../../mylibraries/group/node-group-0.1.8.tgz", {}, "sha512-+qVuhqyDRzGoDwC0XckqPndzf8OE0LUbgARbnl+JvZ27PjNGYrq0fNOj1zto6d0pGZRm/KHgU/Y7WoHQ6gP/cw=="],
+    "node-group": ["node-group@0.1.8", "", {}, "sha512-JsGeA7Dn5xoY/4uh0f/+KvQsAIshXEh3fPrkLtu0Lf7tbdyx67LmGlBeLHllOtsXQ6kMYgqYUiSVFB1wsqge8A=="],
 
     "open": ["open@8.4.2", "", { "dependencies": { "define-lazy-prop": "^2.0.0", "is-docker": "^2.1.1", "is-wsl": "^2.2.0" } }, "sha512-7x81NCL719oNbsq/3mh+hVrAWmFuEYUqrq/Iw3kUzH8ReypT9QQ0BLoJS7/G9k6N81XjW4qHWtjWwe/9eLy1EQ=="],
 
