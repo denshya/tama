@@ -38,7 +38,7 @@
     "eslint-plugin-unused-imports": "4.4.1",
     "oxc-resolver": "^11.24.2",
     "oxc-transform": "^0.158.0",
-    "typescript": "7.0.2",
+    "typescript": "7.1.2",
     "vite": "8.3.7",
     "vite-bundle-visualizer": "1.2.1",
     "vite-plugin-externalize-deps": "0.10.0"
